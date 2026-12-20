@@ -336,6 +336,10 @@ export function SettingsPage() {
       <div class="block">
         <Toggle label="Move sound" checked={settings.sound} onChange={(v) => set("sound", v)} />
         <Toggle label="Say moves out loud" hint="Reads your opponent's move so you don't need to look at the screen." checked={settings.speak} onChange={(v) => set("speak", v)} />
+        <Field label="Move confirmation">
+          <Seg value={settings.moveDelay} options={[[300, "Fast"], [500, "Normal"], [900, "Careful"]]} onChange={(v) => { set("moveDelay", v); void api.setMoveDelay(v); }} />
+          <span class="quiet">How long a piece must rest on its square before the move counts. Choose Careful if moves register while you are still sliding a piece.</span>
+        </Field>
         <Toggle label="Reconnect to my board" hint="Looks for the last board when the app starts or the connection drops." checked={settings.autoConnect} onChange={(v) => set("autoConnect", v)} />
       </div>
       <div class="block">

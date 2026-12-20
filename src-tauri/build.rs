@@ -12,6 +12,7 @@ fn main() {
             "disconnect_board",
             "board_state",
             "set_leds",
+            "set_move_delay",
             "list_drivers",
             "open_site",
             "go_home",

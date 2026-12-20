@@ -15,6 +15,7 @@
     "allow-disconnect-board",
     "allow-board-state",
     "allow-set-leds",
+    "allow-set-move-delay",
     "allow-list-drivers",
     "allow-open-site",
     "allow-go-home"

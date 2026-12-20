@@ -9,6 +9,7 @@ interface BoardState {
   name: string | null;
   placement: string | null;
   battery: number | null;
+  moveDelayMs?: number;
 }
 
 interface SiteAdapter {
@@ -122,7 +123,7 @@ function adapterFor(host: string): SiteAdapter | null {
       if (key !== pendingKey) {
         pendingKey = key;
         pendingSince = Date.now();
-      } else if (Date.now() - pendingSince >= 350) {
+      } else if (Date.now() - pendingSince >= (board.moveDelayMs ?? 500)) {
         pendingKey = "";
         adapter!.move(r.move.from, r.move.to, r.move.promotion);
       }
@@ -130,6 +131,11 @@ function adapterFor(host: string): SiteAdapter | null {
       return say(`${label} · ${r.move.san}`);
     }
     pendingKey = "";
+    if (r.kind === "moving") {
+      // A piece is in the hand: no lights, no complaint.
+      leds([]);
+      return say(`${label} · your move`);
+    }
     if (r.kind === "mismatch") {
       leds(r.squares);
       const diff = r.squares.length > 12 ? "Set up the position on the board" : `Move on the board: ${r.squares.join(" ")}`;

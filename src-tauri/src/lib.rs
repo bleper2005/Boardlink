@@ -66,6 +66,11 @@ async fn set_leds(m: State<'_, Manager>, squares: Vec<String>) -> Result<(), Str
     m.set_leds(squares).await
 }
 
+#[tauri::command]
+fn set_move_delay(m: State<'_, Manager>, millis: u32) {
+    m.set_move_delay(millis);
+}
+
 /// Sites the app may open in its own window. Anything else is refused.
 fn site_url(site: &str) -> Option<&'static str> {
     Some(match site {
@@ -124,6 +129,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             scan_boards,
+            set_move_delay,
             connect_board,
             serial_ports,
             connect_serial,

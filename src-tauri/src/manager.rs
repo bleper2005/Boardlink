@@ -23,6 +23,9 @@ pub struct Snapshot {
     pub charging: Option<bool>,
     pub info: Option<String>,
     pub leds: Vec<String>,
+    /// How long a position must hold still before it counts as a move (a user setting,
+    /// kept here so the chess-site bridge uses the same value).
+    pub move_delay_ms: u32,
 }
 
 #[derive(Clone, Serialize)]
@@ -40,6 +43,7 @@ struct Inner {
     driver: Option<Box<dyn Driver>>,
     address: Option<String>,
     position: Option<Position>,
+    move_delay_ms: u32,
     /// Bumped on every connect/disconnect so old reader threads stop.
     generation: u64,
     #[cfg(desktop)]
@@ -78,7 +82,14 @@ impl Manager {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        self.inner.lock().unwrap().snap.clone()
+        let g = self.inner.lock().unwrap();
+        let mut s = g.snap.clone();
+        s.move_delay_ms = if g.move_delay_ms == 0 { 500 } else { g.move_delay_ms };
+        s
+    }
+
+    pub fn set_move_delay(&self, millis: u32) {
+        self.inner.lock().unwrap().move_delay_ms = millis.clamp(150, 3000);
     }
 
     fn publish(&self) {

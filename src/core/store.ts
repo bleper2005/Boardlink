@@ -17,6 +17,8 @@ export interface Settings {
   pieceSet: "cburnett" | "chessnut";
   /** Clock for local games: "" for none, else "minutes+increment". */
   clock: string;
+  /** Milliseconds a position must hold still before it counts as a move. */
+  moveDelay: number;
 }
 
 export const settings: Settings = {
@@ -32,6 +34,7 @@ export const settings: Settings = {
   boardTheme: "green",
   pieceSet: "cburnett",
   clock: "",
+  moveDelay: 500,
   ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
 };
 

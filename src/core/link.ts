@@ -3,7 +3,7 @@
 import type { Move } from "chess.js";
 import * as api from "../api";
 import type { BoardState, DriverInfo, FoundBoard } from "../api";
-import { LiftTracker, expand, placementOf, sqName, syncStep } from "../sync";
+import { LiftTracker, diffSquares, expand, placementOf, sqName, syncStep } from "../sync";
 import { game, onSessionChange } from "./session";
 import { hooks, refresh, saveSettings, settings } from "./store";
 
@@ -42,6 +42,9 @@ export const link: {
 export const connected = (): boolean => link.board.status === "connected";
 
 const lifts = new LiftTracker();
+/** How long a piece may stay in the hand before the missing square is pointed out. */
+const TRANSIT_MS = 12000;
+let transit: { key: string; since: number } | null = null;
 let pending: { key: string; timer: number } | null = null;
 
 function cancelPending(): void {
@@ -89,7 +92,21 @@ function resync(): void {
 
   const placement = link.board.placement;
   const lifted = lifts.update(s.chess.fen(), placement);
-  const r = syncStep(s.chess, placement, mine && !s.over, s.takeback ? s.prevPlacement?.() : undefined, lifted);
+  let r = syncStep(s.chess, placement, mine && !s.over, s.takeback ? s.prevPlacement?.() : undefined, lifted);
+  if (r.kind === "moving") {
+    const key = s.chess.fen() + placement;
+    if (transit?.key !== key) {
+      transit = { key, since: Date.now() };
+      window.setTimeout(refresh, TRANSIT_MS + 100);
+    }
+    if (Date.now() - transit.since < TRANSIT_MS) {
+      cancelPending();
+      void api.setLeds([]);
+      link.instruction = base;
+      return;
+    }
+    r = { kind: "mismatch", squares: diffSquares(placementOf(s.chess.fen()), placement) };
+  } else transit = null;
 
   if (r.kind === "move" || r.kind === "takeback") {
     const key = r.kind + s.chess.fen() + placement;
@@ -100,7 +117,7 @@ function resync(): void {
         if (game.session !== s || link.board.placement !== placement) return;
         if (r.kind === "move") s.onUserMove(r.move);
         else s.takeback?.();
-      }, r.kind === "move" ? 350 : 900);
+      }, r.kind === "move" ? settings.moveDelay : Math.max(900, settings.moveDelay * 2));
       pending = { key, timer };
     }
     void api.setLeds([]);
@@ -279,6 +296,7 @@ async function reconnectLoop(): Promise<void> {
 
 export async function initLink(): Promise<void> {
   link.board = await api.init();
+  void api.setMoveDelay(settings.moveDelay);
   api.onBoardState((b) => {
     const dropped = link.board.status === "connected" && b.status === "none" && !!b.info?.startsWith("Board disconnected");
     link.board = b;

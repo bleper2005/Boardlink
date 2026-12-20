@@ -45,6 +45,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm ci
+      # The Android project calls the Rust build through `cargo tauri`.
+      - uses: taiki-e/install-action@v2
+        with: { tool: tauri-cli }
       - name: Signing key
         if: env.KEYSTORE_B64 != ''
         env:
@@ -59,7 +62,7 @@ jobs:
       - name: Build APK
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
-          npm run tauri android build -- --apk
+          cargo tauri android build --apk --target aarch64 --target armv7
       - uses: actions/upload-artifact@v4
         with:
           name: android

@@ -19,6 +19,7 @@ export interface BoardState {
   charging: boolean | null;
   info: string | null;
   leds: string[];
+  moveDelayMs?: number;
 }
 export interface FoundBoard {
   address: string;
@@ -123,6 +124,10 @@ export async function setLeds(squares: string[]): Promise<void> {
     return mockEmit();
   }
   return call("set_leds", { squares });
+}
+
+export async function setMoveDelay(millis: number): Promise<void> {
+  if (inApp) await call("set_move_delay", { millis });
 }
 
 export async function listDrivers(): Promise<DriverInfo[]> {

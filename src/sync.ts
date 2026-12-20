@@ -77,6 +77,14 @@ export function findMove(chess: Chess, physical: string, lifted?: Set<string>): 
       if (sq.every((v, i) => v === p[i])) hits.push(m);
     }
   }
+  if (lifted && isOccupancyOnly(physical)) {
+    // Without piece recognition, lifting a piece looks exactly like capturing with it.
+    // Only accept a capture once the captured piece's square has been seen empty.
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const m = hits[i];
+      if (m.captured && !m.flags.includes("e") && !lifted.has(m.to)) hits.splice(i, 1);
+    }
+  }
   if (hits.length === 0) return null;
   if (hits.length === 1) return hits[0];
   if (lifted) {
@@ -94,10 +102,33 @@ export function findMove(chess: Chess, physical: string, lifted?: Set<string>): 
   return null;
 }
 
+/**
+ * True while a legal move is being made: every square the move does not touch is as
+ * expected, and each square it does touch is still as before, already as after, or empty
+ * (the piece is in the hand).
+ */
+export function inTransit(chess: Chess, physical: string): boolean {
+  const occ = isOccupancyOnly(physical);
+  const e = expand(placementOf(chess.fen()));
+  const p = expand(physical);
+  for (const m of chess.moves({ verbose: true }) as Move[]) {
+    const a = expand(placementOf(m.after));
+    let ok = true;
+    for (let i = 0; i < 64 && ok; i++) {
+      if (e[i] === a[i]) ok = same(e[i], p[i], occ);
+      else ok = p[i] === "" || same(e[i], p[i], occ) || same(a[i], p[i], occ);
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
 export type SyncResult =
   | { kind: "synced" }
   | { kind: "move"; move: Move }
   | { kind: "takeback" }
+  /** A legal move is half done: a piece is in the hand. */
+  | { kind: "moving" }
   | { kind: "mismatch"; squares: string[] };
 
 /**
@@ -117,6 +148,7 @@ export function syncStep(
     const move = findMove(chess, physical, lifted);
     if (move) return { kind: "move", move };
     if (previousPlacement && equal(previousPlacement, physical)) return { kind: "takeback" };
+    if (inTransit(chess, physical)) return { kind: "moving" };
   }
   return { kind: "mismatch", squares: diffSquares(expected, physical) };
 }

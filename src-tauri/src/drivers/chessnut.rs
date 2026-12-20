@@ -120,6 +120,8 @@ impl Driver for Chessnut {
     fn init(&mut self) -> Vec<Out> {
         vec![
             Out { ch: Some(WRITE), data: vec![0x21, 0x01, 0x00] },
+            // lights may still be on from the last app
+            Out { ch: Some(WRITE), data: if self.mv { encode_move_leds(&[]) } else { encode_leds(&[]) } },
             Out { ch: Some(WRITE), data: self.battery_cmd() },
         ]
     }
