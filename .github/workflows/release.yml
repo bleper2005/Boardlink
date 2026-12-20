@@ -36,8 +36,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+      # The runner image ships the Android SDK; only the pieces we pin need installing.
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0" > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
@@ -82,10 +82,31 @@ jobs:
         run: |
           plist=src-tauri/gen/apple/boardlink_iOS/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSBluetoothAlwaysUsageDescription string 'Boardlink uses Bluetooth to talk to your chessboard.'" "$plist" || true
-      - name: Build without signing
+      # `tauri ios build` insists on a signing identity, so build the pieces by hand:
+      # the Rust library with cargo, then the Xcode project without its "Build Rust Code" phase.
+      - name: Build Rust library
         run: |
           npm run build
+          cd src-tauri
+          cargo build --release --lib --target aarch64-apple-ios --features tauri/custom-protocol
+          for cfg in release Release; do
+            mkdir -p "gen/apple/Externals/arm64/$cfg"
+            cp target/aarch64-apple-ios/release/libboardlink_lib.a "gen/apple/Externals/arm64/$cfg/libapp.a"
+          done
+      - name: Build app without signing
+        run: |
           cd src-tauri/gen/apple
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" -q install pyyaml
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import yaml
+          with open("project.yml") as f:
+              project = yaml.safe_load(f)
+          for target in project.get("targets", {}).values():
+              target.pop("preBuildScripts", None)
+          with open("project.yml", "w") as f:
+              yaml.safe_dump(project, f, sort_keys=False)
+          PY
+          xcodegen generate
           xcodebuild -project boardlink.xcodeproj -scheme boardlink_iOS -configuration release \
             -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive \
@@ -103,7 +124,8 @@ jobs:
 
   publish:
     needs: [windows, android, ios]
-    if: startsWith(github.ref, 'refs/tags/')
+    # Publish whatever built, so one failing platform does not hold back the others.
+    if: always() && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
