@@ -15,9 +15,10 @@ interface Settings {
   color: "w" | "b" | "r";
   lastBoard: { address: string; name: string; driver: string } | null;
   autoConnect: boolean;
+  puzzleRating: number;
 }
 const settings: Settings = {
-  sound: true, speak: false, engine: "stockfish", level: 2, color: "w", lastBoard: null, autoConnect: true,
+  sound: true, speak: false, engine: "stockfish", level: 2, color: "w", lastBoard: null, autoConnect: true, puzzleRating: 1000,
   ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
 };
 function saveSettings() {
@@ -33,7 +34,7 @@ interface Clock {
   at: number;
 }
 interface Session {
-  kind: "engine" | "free" | "lichess";
+  kind: "engine" | "free" | "lichess" | "puzzle";
   title: string;
   chess: Chess;
   userColor: Color | "both";
@@ -43,6 +44,7 @@ interface Session {
   note: string;
   clock?: Clock;
   drawOffer?: boolean;
+  saved?: boolean;
   onUserMove(m: Move): void;
   takeback?(): void;
   prevPlacement?(): string | undefined;
@@ -112,6 +114,54 @@ function announceOpponent(m: Move | undefined) {
   speak(m.san);
 }
 
+// ---------- saved games ----------
+interface SavedGame {
+  id: number;
+  date: string;
+  title: string;
+  white: string;
+  black: string;
+  result: string;
+  moves: number;
+  pgn: string;
+}
+let games: SavedGame[] = JSON.parse(localStorage.getItem("games") ?? "[]");
+function pgnOf(s: Session): string {
+  const c = s.chess;
+  c.header("Event", s.title, "White", s.names.w, "Black", s.names.b, "Date", new Date().toISOString().slice(0, 10).replace(/-/g, "."));
+  return c.pgn();
+}
+function saveGame(s: Session) {
+  if (s.saved || s.kind === "puzzle" || s.chess.history().length < 2) return;
+  s.saved = true;
+  games.unshift({
+    id: Date.now(), date: new Date().toLocaleDateString(), title: s.title, white: s.names.w, black: s.names.b,
+    result: s.over ?? "Unfinished", moves: Math.ceil(s.chess.history().length / 2), pgn: pgnOf(s),
+  });
+  games = games.slice(0, 200);
+  localStorage.setItem("games", JSON.stringify(games));
+}
+
+// ---------- keep the screen on during a game ----------
+let wake: any = null;
+async function wakeLock(on: boolean) {
+  try {
+    if (on && !wake) wake = await (navigator as any).wakeLock?.request("screen");
+    else if (!on && wake) {
+      await wake.release();
+      wake = null;
+    }
+  } catch {
+    wake = null;
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && session) {
+    wake = null;
+    wakeLock(true);
+  }
+});
+
 // ---------- game helpers ----------
 function resultText(c: Chess): string | null {
   if (c.isCheckmate()) return `Checkmate. ${c.turn() === "w" ? "Black" : "White"} wins`;
@@ -127,8 +177,10 @@ function lastMove(c: Chess): Move | undefined {
 }
 
 function setSession(s: Session | null) {
+  if (session) saveGame(session);
   session?.dispose();
   session = s;
+  wakeLock(!!s);
   selected = null;
   cancelPending();
   update();
@@ -210,6 +262,82 @@ function startFreeGame() {
       update();
     },
     dispose() {},
+  };
+  setSession(s);
+}
+
+// ---------- puzzles ----------
+type Puzzle = [id: string, fen: string, moves: string, rating: number, themes: string];
+let puzzles: Puzzle[] | null = null;
+let puzzleHint = "";
+
+async function startPuzzle() {
+  try {
+    puzzles ??= await (await fetch("/data/puzzles.json")).json();
+  } catch {
+    toast = "Could not load puzzles";
+    return update();
+  }
+  const near = puzzles!.filter((p) => Math.abs(p[3] - settings.puzzleRating) <= 120);
+  const pool = near.length ? near : puzzles!;
+  const [id, fen, line, rating, themes] = pool[Math.floor(Math.random() * pool.length)];
+  const solution = line.split(" ");
+  const chess = new Chess(fen);
+  const play = (uci: string) => chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  play(solution[0]);
+  const color = chess.turn();
+  let step = 1;
+  let failed = false;
+  puzzleHint = "";
+  const finish = () => {
+    const delta = failed ? -12 : Math.round(8 + Math.max(-6, Math.min(12, (rating - settings.puzzleRating) / 20)));
+    settings.puzzleRating = Math.max(400, settings.puzzleRating + delta);
+    saveSettings();
+    s.over = failed ? `Solved with help. Your puzzle rating: ${settings.puzzleRating}` : `Solved. Your puzzle rating: ${settings.puzzleRating}`;
+    beep(880, 200);
+  };
+  const s: Session = {
+    kind: "puzzle",
+    title: `Puzzle ${id} · ${rating}`,
+    chess, userColor: color, flipped: color === "b", over: null,
+    note: `Find the best move for ${color === "w" ? "White" : "Black"}`,
+    names: { w: color === "w" ? "You" : "Puzzle", b: color === "b" ? "You" : "Puzzle" },
+    onUserMove(m) {
+      const uci = m.from + m.to + (m.promotion ?? "");
+      const right = uci === solution[step] || (themes.includes("mate") && m.san.includes("#"));
+      if (!right) {
+        failed = true;
+        beep(220, 250);
+        s.note = `${m.san} is not it. Put the piece back and try again`;
+        return update();
+      }
+      chess.move(m);
+      beep();
+      step++;
+      puzzleHint = "";
+      if (step >= solution.length || chess.isGameOver()) {
+        finish();
+        return update();
+      }
+      s.note = "Correct. Keep going";
+      update();
+      const reply = solution[step];
+      setTimeout(() => {
+        if (session !== s) return;
+        play(reply);
+        step++;
+        announceOpponent(lastMove(chess));
+        if (step >= solution.length) finish();
+        update();
+      }, 500);
+    },
+    dispose() {},
+  };
+  (s as any).hint = () => {
+    failed = true;
+    const next = solution[step];
+    if (next) puzzleHint = puzzleHint ? `Answer: ${next.slice(0, 2)} → ${next.slice(2, 4)}` : `Move the piece on ${next.slice(0, 2)}`;
+    update();
   };
   setSession(s);
 }
@@ -493,11 +621,19 @@ function homeView(): string {
         <button class="primary" data-act="view-lichess">${lichessUser ? `Play as ${esc(lichessUser.username)}` : "Sign in to Lichess"}</button>
       </section>
       <section class="card">
+        <h2>Puzzles</h2>
+        <p>Set up the position on your board with the lights as a guide, then find the winning move. Your rating: ${settings.puzzleRating}.</p>
+        <button class="primary" data-act="start-puzzle">Solve a puzzle</button>
+      </section>
+      <section class="card">
         <h2>Over the board</h2>
         <p>Two players on the board. Moves are recorded so you can copy the PGN afterwards.</p>
         <button class="primary" data-act="start-free">Start recording</button>
       </section>
     </div>
+    ${games.length ? `<h3>Recent games</h3><ul class="games">${games.slice(0, 30).map((g) => `<li>
+      <span><b>${esc(g.white)}</b> – <b>${esc(g.black)}</b><br><small>${esc(g.date)} · ${esc(g.title)} · ${g.moves} moves · ${esc(g.result)}</small></span>
+      <span class="row"><button data-act="g-copy" data-id="${g.id}">Copy PGN</button><button data-act="g-del" data-id="${g.id}">Delete</button></span></li>`).join("")}</ul>` : ""}
   </div>`;
 }
 
@@ -541,7 +677,8 @@ function gameView(s: Session): string {
   const bottom: Color = s.flipped ? "b" : "w";
   const side = (c: Color) => `<div class="player ${!s.over && s.chess.turn() === c ? "turn" : ""}">
       <span>${esc(s.names[c])}</span>${s.clock ? `<span class="clock" data-clock="${c}">${fmtClock(clockNow(s.clock, c))}</span>` : ""}</div>`;
-  const status = s.over ?? (s.note || syncText || (s.chess.isCheck() ? "Check" : ""));
+  const waitingBoard = mismatch.length > 0 && !s.over;
+  const status = s.over ?? (s.kind === "puzzle" ? (waitingBoard ? syncText : puzzleHint || s.note) : s.note || syncText || (s.chess.isCheck() ? "Check" : ""));
   return `
   <div class="game">
     <div class="boardcol">
@@ -559,7 +696,7 @@ function gameView(s: Session): string {
         ${s.takeback && !s.over && h.length ? `<button data-act="takeback">Take back</button>` : ""}
         ${s.draw && !s.over ? `<button data-act="draw">Offer draw</button>` : ""}
         ${s.resign && !s.over ? `<button data-act="resign">${s.kind === "lichess" && h.length < 2 ? "Abort" : "Resign"}</button>` : ""}
-        <button data-act="pgn">Copy PGN</button>
+        ${s.kind === "puzzle" ? `${s.over ? "" : `<button data-act="puzzle-hint">Hint</button>`}<button class="${s.over ? "primary" : ""}" data-act="start-puzzle">${s.over ? "Next puzzle" : "Skip"}</button>` : `<button data-act="pgn">Copy PGN</button>`}
         <button data-act="leave">${s.over || s.kind === "free" ? "Close" : "Quit game"}</button>
       </div>
       ${board.kind === "virtual" ? `
@@ -623,6 +760,7 @@ function settingsDialog(): string {
 }
 
 function update() {
+  if (session?.over) saveGame(session);
   sync();
   const main = session ? gameView(session) : view === "lichess" ? lichessView() : homeView();
   $app.innerHTML = `
@@ -676,6 +814,18 @@ async function doConnect(f: FoundBoard, driver: string) {
     scan.error = `Could not connect: ${e}`;
   }
   update();
+}
+
+let reconnecting = false;
+async function reconnectLoop() {
+  if (reconnecting) return;
+  reconnecting = true;
+  for (let i = 0; i < 30 && board.status === "none" && settings.lastBoard && settings.autoConnect; i++) {
+    await autoConnect();
+    if (board.status !== "none") break;
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  reconnecting = false;
 }
 
 async function autoConnect() {
@@ -733,6 +883,8 @@ $app.addEventListener("click", async (e) => {
     case "color": settings.color = el.dataset.v as Settings["color"]; saveSettings(); break;
     case "start-engine": return startEngineGame();
     case "start-free": return startFreeGame();
+    case "start-puzzle": return void startPuzzle();
+    case "puzzle-hint": (s as any)?.hint?.(); return;
     case "site": return void api.openSite(el.dataset.v!);
     case "scan": return void doScan();
     case "virtual": await api.connectVirtual(); dialog = null; break;
@@ -757,15 +909,24 @@ $app.addEventListener("click", async (e) => {
     case "draw": s?.draw?.(); toast = "Draw offer sent"; break;
     case "pgn": {
       if (!s) break;
-      s.chess.header("White", s.names.w, "Black", s.names.b, "Date", new Date().toISOString().slice(0, 10).replace(/-/g, "."));
-      await navigator.clipboard.writeText(s.chess.pgn()).catch(() => {});
+      await navigator.clipboard.writeText(pgnOf(s)).catch(() => {});
       toast = "PGN copied";
       break;
     }
     case "leave":
-      if (s && !s.over && s.kind !== "free" && !confirm("Leave this game?")) return;
+      if (s && !s.over && s.kind !== "free" && s.kind !== "puzzle" && !confirm("Leave this game?")) return;
       if (s?.kind === "lichess" && !s.over) s.resign?.();
       return setSession(null);
+    case "g-copy": {
+      const g = games.find((x) => String(x.id) === el.dataset.id);
+      if (g) await navigator.clipboard.writeText(g.pgn).catch(() => {});
+      toast = "PGN copied";
+      break;
+    }
+    case "g-del":
+      games = games.filter((x) => String(x.id) !== el.dataset.id);
+      localStorage.setItem("games", JSON.stringify(games));
+      break;
     case "v-match": if (s) await api.virtualSet(placementOf(s.chess.fen())); return;
     case "v-reset": await api.virtualSet("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"); return;
     case "v-remove": {
@@ -810,8 +971,10 @@ $app.addEventListener("click", async (e) => {
 (async () => {
   board = await api.init();
   api.onBoardState((b) => {
+    const dropped = board.status === "connected" && b.status === "none" && b.info?.startsWith("Board disconnected");
     board = b;
     update();
+    if (dropped) reconnectLoop();
   });
   update();
   lichessInit();

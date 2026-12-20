@@ -103,6 +103,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_blec::init())
         .setup(|app| {
+            // Chessnut position packets are 38 bytes; Android's default MTU only carries 20.
+            #[cfg(target_os = "android")]
+            tauri_plugin_blec::Handler::set_android_mtu_request(185);
             app.manage(Manager::new(app.handle().clone()));
             let mut b = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .initialization_script(SITE_BRIDGE);
