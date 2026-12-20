@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-board-diagnostics"
+description = "Enables the board_diagnostics command without any pre-configured scope."
+commands.allow = ["board_diagnostics"]
+
+[[permission]]
+identifier = "deny-board-diagnostics"
+description = "Denies the board_diagnostics command without any pre-configured scope."
+commands.deny = ["board_diagnostics"]

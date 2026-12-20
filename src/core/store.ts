@@ -21,6 +21,17 @@ export interface Settings {
   moveDelay: number;
 }
 
+/** Stored data that cannot be read (a half-written file, an older format) must not stop the app. */
+export function stored<T>(key: string, fallback: T): T {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (v == null) return fallback;
+    return Array.isArray(fallback) === Array.isArray(v) && typeof v === typeof fallback ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export const settings: Settings = {
   sound: true,
   speak: false,
@@ -35,7 +46,7 @@ export const settings: Settings = {
   pieceSet: "cburnett",
   clock: "",
   moveDelay: 500,
-  ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
+  ...stored<Partial<Settings>>("settings", {}),
 };
 
 export function applyTheme(): void {
@@ -62,7 +73,7 @@ export interface SavedGame {
 }
 
 export const library: { games: SavedGame[] } = {
-  games: JSON.parse(localStorage.getItem("games") ?? "[]"),
+  games: stored<SavedGame[]>("games", []),
 };
 
 export function addGame(g: SavedGame): void {

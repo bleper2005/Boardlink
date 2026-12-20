@@ -143,7 +143,8 @@ export function GameScreen({ s }: { s: Session }) {
               <Icon name="flip" size={16} /> Flip
             </button>
             {s.kind !== "puzzle" && played > 0 && <button class="btn" onClick={() => copy(pgnOf(s), "PGN copied")}>Copy PGN</button>}
-            {s.over && s.kind !== "puzzle" && <button class="btn primary" onClick={() => setSession(null)}>Done</button>}
+            {s.over && s.again && <button class="btn primary" onClick={() => s.again?.()}>New game</button>}
+            {s.over && s.kind !== "puzzle" && <button class={`btn ${s.again ? "" : "primary"}`} onClick={() => setSession(null)}>Done</button>}
           </div>
 
           {link.board.kind === "virtual" && link.board.placement && (

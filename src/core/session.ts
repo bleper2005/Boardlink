@@ -35,6 +35,8 @@ export interface Session {
   draw?(): void;
   hint?(): void;
   next?(): void;
+  /** Start another game with the same settings. */
+  again?(): void;
   dispose(): void;
 }
 

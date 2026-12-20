@@ -9,6 +9,7 @@ interface BoardState {
   name: string | null;
   placement: string | null;
   battery: number | null;
+  leds?: string[];
   moveDelayMs?: number;
 }
 
@@ -83,11 +84,14 @@ function adapterFor(host: string): SiteAdapter | null {
   const lifts = new LiftTracker();
   let pendingKey = "";
   let pendingSince = 0;
-  let lastLeds = "x";
+  /** A move already sent to the site; not sent again unless the board changes or time passes. */
+  let sent = { key: "", at: 0 };
+  let syncedFen = "";
+  let lit: string[] = [];
   function leds(squares: string[]) {
-    const key = squares.join();
-    if (key === lastLeds) return;
-    lastLeds = key;
+    // Compare with what the board really shows, so a reconnect gets its lights back.
+    if ([...squares].sort().join() === [...lit].sort().join()) return;
+    lit = squares;
     invoke("set_leds", { squares }).catch(() => {});
   }
 
@@ -100,6 +104,7 @@ function adapterFor(host: string): SiteAdapter | null {
       return say("Boardlink is not available on this page");
     }
     if (board.status !== "connected") return say("No board connected");
+    lit = board.leds ?? lit;
     const label = (board.name ?? "Board") + (board.battery != null ? ` ${board.battery}%` : "");
     const g = adapter!.read();
     if (!g || !board.placement) {
@@ -117,15 +122,23 @@ function adapterFor(host: string): SiteAdapter | null {
       return say(`${label} · game over`);
     }
     const canMove = g.playingAs === "both" || chess.turn() === g.playingAs;
-    const r = syncStep(chess, board.placement, canMove, undefined, lifts.update(g.fen, board.placement));
+    let r = syncStep(chess, board.placement, canMove, undefined, lifts.update(g.fen, board.placement));
+    if (r.kind === "synced") syncedFen = g.fen;
+    // Before the board has matched this position, a lifted piece is the opponent's move
+    // being carried out, not the start of the player's own.
+    if (r.kind === "moving" && syncedFen !== g.fen) r = syncStep(chess, board.placement, false);
     if (r.kind === "move") {
       const key = g.fen + board.placement;
       if (key !== pendingKey) {
         pendingKey = key;
         pendingSince = Date.now();
-      } else if (Date.now() - pendingSince >= (board.moveDelayMs ?? 500)) {
-        pendingKey = "";
-        adapter!.move(r.move.from, r.move.to, r.move.promotion);
+      } else if (Date.now() - pendingSince >= (board.moveDelayMs ?? 500) && !(sent.key === key && Date.now() - sent.at < 4000)) {
+        sent = { key, at: Date.now() };
+        try {
+          adapter!.move(r.move.from, r.move.to, r.move.promotion);
+        } catch {
+          /* the site refused; the pill keeps showing the move */
+        }
       }
       leds([]);
       return say(`${label} · ${r.move.san}`);

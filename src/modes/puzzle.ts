@@ -2,14 +2,12 @@
 import { Chess } from "chess.js";
 import { game, lastMove, setSession, type Session } from "../core/session";
 import { announce, beep } from "../core/sound";
-import { refresh, saveSettings, settings, toast } from "../core/store";
+import { refresh, saveSettings, settings, stored, toast } from "../core/store";
 
 type Puzzle = [id: string, fen: string, moves: string, rating: number, themes: string];
 let puzzles: Puzzle[] | null = null;
 
-export const puzzleStats: { solved: number; streak: number } = JSON.parse(
-  localStorage.getItem("puzzleStats") ?? '{"solved":0,"streak":0}',
-);
+export const puzzleStats: { solved: number; streak: number } = stored("puzzleStats", { solved: 0, streak: 0 });
 
 export async function startPuzzle(): Promise<void> {
   try {

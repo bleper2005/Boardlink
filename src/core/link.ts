@@ -46,6 +46,18 @@ const lifts = new LiftTracker();
 const TRANSIT_MS = 12000;
 let transit: { key: string; since: number } | null = null;
 let pending: { key: string; timer: number } | null = null;
+/** A move the mode refused (a wrong puzzle answer): do not offer it again until the board changes. */
+let rejected = "";
+/** Game position the board last agreed with. A piece in the hand only counts as a move in
+ *  progress after that; before it, the player is still carrying out the other side's move. */
+let syncedFen = "";
+
+function lights(squares: string[]): void {
+  if (!connected()) return;
+  const want = [...squares].sort().join();
+  if (want === [...link.board.leds].sort().join()) return;
+  void api.setLeds(squares);
+}
 
 function cancelPending(): void {
   if (pending) clearTimeout(pending.timer);
@@ -54,6 +66,9 @@ function cancelPending(): void {
 
 onSessionChange.push(() => {
   cancelPending();
+  rejected = "";
+  syncedFen = "";
+  transit = null;
   link.selected = null;
 });
 
@@ -72,7 +87,7 @@ function resync(): void {
   if (!s) {
     cancelPending();
     link.instruction = { tone: "idle", title: "", detail: "" };
-    if (connected() && link.board.leds.length) void api.setLeds([]);
+    lights([]);
     return;
   }
   const toMove = s.chess.turn();
@@ -93,6 +108,10 @@ function resync(): void {
   const placement = link.board.placement;
   const lifted = lifts.update(s.chess.fen(), placement);
   let r = syncStep(s.chess, placement, mine && !s.over, s.takeback ? s.prevPlacement?.() : undefined, lifted);
+  const wrong = () => ({ kind: "mismatch" as const, squares: diffSquares(placementOf(s.chess.fen()), placement) });
+  if (r.kind === "synced") syncedFen = s.chess.fen();
+  if (r.kind === "moving" && syncedFen !== s.chess.fen()) r = wrong();
+  if (r.kind === "move" && rejected === s.chess.fen() + placement) r = wrong();
   if (r.kind === "moving") {
     const key = s.chess.fen() + placement;
     if (transit?.key !== key) {
@@ -101,11 +120,11 @@ function resync(): void {
     }
     if (Date.now() - transit.since < TRANSIT_MS) {
       cancelPending();
-      void api.setLeds([]);
+      lights([]);
       link.instruction = base;
       return;
     }
-    r = { kind: "mismatch", squares: diffSquares(placementOf(s.chess.fen()), placement) };
+    r = wrong();
   } else transit = null;
 
   if (r.kind === "move" || r.kind === "takeback") {
@@ -115,28 +134,34 @@ function resync(): void {
       const timer = window.setTimeout(() => {
         pending = null;
         if (game.session !== s || link.board.placement !== placement) return;
-        if (r.kind === "move") s.onUserMove(r.move);
-        else s.takeback?.();
+        const before = s.chess.fen();
+        if (r.kind === "move") {
+          s.onUserMove(r.move);
+          if (s.chess.fen() === before) {
+            rejected = before + placement;
+            refresh();
+          }
+        } else s.takeback?.();
       }, r.kind === "move" ? settings.moveDelay : Math.max(900, settings.moveDelay * 2));
       pending = { key, timer };
     }
-    void api.setLeds([]);
+    lights([]);
     link.instruction = base;
     return;
   }
   cancelPending();
   if (r.kind === "synced") {
-    void api.setLeds([]);
+    lights([]);
     link.instruction = base;
     return;
   }
   link.mismatch = r.squares;
   if (s.over) {
-    void api.setLeds([]);
+    lights([]);
     link.instruction = base;
     return;
   }
-  void api.setLeds(r.squares);
+  lights(r.squares);
   const h = s.chess.history({ verbose: true }) as Move[];
   const d = describe(r.squares, h[h.length - 1]);
   link.instruction = { tone: "fix", title: d.title, detail: s.kind === "puzzle" && s.note && r.squares.length <= 4 ? s.note : d.detail };

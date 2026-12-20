@@ -16,6 +16,7 @@
     "allow-board-state",
     "allow-set-leds",
     "allow-set-move-delay",
+    "allow-board-diagnostics",
     "allow-list-drivers",
     "allow-open-site",
     "allow-go-home"

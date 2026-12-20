@@ -37,6 +37,18 @@ pub struct FoundBoard {
     pub rssi: Option<i16>,
 }
 
+struct Started(std::time::Instant);
+impl Default for Started {
+    fn default() -> Self {
+        Started(std::time::Instant::now())
+    }
+}
+impl Started {
+    fn elapsed(&self) -> std::time::Duration {
+        self.0.elapsed()
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     snap: Snapshot,
@@ -44,6 +56,10 @@ struct Inner {
     address: Option<String>,
     position: Option<Position>,
     move_delay_ms: u32,
+    log: std::collections::VecDeque<String>,
+    /// Last received packet per channel, so repeats are not logged again.
+    last_rx: Option<Vec<u8>>,
+    started: Started,
     /// Bumped on every connect/disconnect so old reader threads stop.
     generation: u64,
     #[cfg(desktop)]
@@ -60,16 +76,57 @@ fn sq_name(i: usize) -> String {
     format!("{}{}", (b'a' + (i % 8) as u8) as char, i / 8 + 1)
 }
 
+fn hex(data: &[u8]) -> String {
+    data.iter().take(48).map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ")
+}
+
 impl Manager {
+    /// A panic in one handler must not take the whole connection layer down with it.
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keeps the last lines of traffic so a user can send them with a bug report.
+    fn note(&self, line: String) {
+        let mut g = self.lock();
+        if g.log.len() >= 80 {
+            g.log.pop_front();
+        }
+        let t = g.started.elapsed().as_millis();
+        g.log.push_back(format!("{:>7}.{:03} {line}", t / 1000, t % 1000));
+    }
+
+    /// Board type, state and recent traffic, as text for a bug report.
+    pub fn diagnostics(&self) -> String {
+        let g = self.lock();
+        let s = &g.snap;
+        let mut out = format!(
+            "Boardlink {}\nboard: {} / {} / {}\nstatus: {}\nplacement: {}\nbattery: {:?}\ninfo: {}\n--- traffic (seconds since start) ---\n",
+            env!("CARGO_PKG_VERSION"),
+            s.name.as_deref().unwrap_or("-"),
+            s.driver.as_deref().unwrap_or("-"),
+            s.kind,
+            s.status,
+            s.placement.as_deref().unwrap_or("-"),
+            s.battery,
+            s.info.as_deref().unwrap_or("-"),
+        );
+        for l in &g.log {
+            out.push_str(l);
+            out.push('\n');
+        }
+        out
+    }
+
     pub fn new(app: AppHandle) -> Self {
         let m = Manager { app, inner: Arc::new(Mutex::new(Inner::default())) };
-        m.inner.lock().unwrap().snap.status = "none".into();
+        m.lock().snap.status = "none".into();
         let poll = m.clone();
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(20)).await;
                 let out = {
-                    let mut g = poll.inner.lock().unwrap();
+                    let mut g = poll.lock();
                     if g.snap.status != "connected" {
                         continue;
                     }
@@ -82,14 +139,14 @@ impl Manager {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        let g = self.inner.lock().unwrap();
+        let g = self.lock();
         let mut s = g.snap.clone();
         s.move_delay_ms = if g.move_delay_ms == 0 { 500 } else { g.move_delay_ms };
         s
     }
 
     pub fn set_move_delay(&self, millis: u32) {
-        self.inner.lock().unwrap().move_delay_ms = millis.clamp(150, 3000);
+        self.lock().move_delay_ms = millis.clamp(150, 3000);
     }
 
     fn publish(&self) {
@@ -102,13 +159,15 @@ impl Manager {
             return;
         }
         let mut requests = vec![];
+        let mut notes: Vec<String> = vec![];
         {
-            let mut g = self.inner.lock().unwrap();
+            let mut g = self.lock();
             for e in events {
                 match e {
                     Event::Position(p) => {
                         g.position = Some(p);
                         g.snap.placement = Some(p.placement());
+                        notes.push(format!("position {}", p.placement()));
                         if g.snap.info.as_deref().is_some_and(|i| i.starts_with("Connected, but")) {
                             g.snap.info = None;
                         }
@@ -121,6 +180,9 @@ impl Manager {
                     Event::Request(outs) => requests.extend(outs),
                 }
             }
+        }
+        for n in notes {
+            self.note(n);
         }
         if !requests.is_empty() {
             let me = self.clone();
@@ -135,11 +197,12 @@ impl Manager {
         }
         #[cfg(desktop)]
         {
-            let port = self.inner.lock().unwrap().serial.clone();
+            let port = self.lock().serial.clone();
             if let Some(port) = port {
                 use std::io::Write;
                 let mut p = port.lock().unwrap();
                 for o in outs.iter().filter(|o| o.ch.is_none()) {
+                    self.note(format!("tx {}", hex(&o.data)));
                     if let Err(e) = p.write_all(&o.data).and_then(|_| p.flush()) {
                         log::warn!("serial write failed: {e}");
                     }
@@ -148,14 +211,16 @@ impl Manager {
             }
         }
         let Ok(h) = tauri_plugin_blec::get_handler() else { return };
-        let addr = self.inner.lock().unwrap().address.clone();
+        let addr = self.lock().address.clone();
         let Some(addr) = addr else { return };
         for o in outs {
             if let Some(ch) = o.ch {
+                self.note(format!("tx {}", hex(&o.data)));
                 // Boards differ in which kind of write their command characteristic accepts.
                 if let Err(e) = h.send_data_to(&addr, ch, None, &o.data, WriteType::WithResponse).await {
                     if let Err(e2) = h.send_data_to(&addr, ch, None, &o.data, WriteType::WithoutResponse).await {
                         log::warn!("write failed: {e}; without response: {e2}");
+                        self.note(format!("tx failed: {e}; without response: {e2}"));
                     }
                 }
             }
@@ -191,8 +256,14 @@ impl Manager {
     pub async fn connect_ble(&self, address: String, name: String, driver_id: String) -> Result<(), String> {
         self.disconnect().await;
         let mut driver = drivers::make(&driver_id).ok_or("unknown board type")?;
+        let generation = {
+            let mut g = self.lock();
+            g.generation += 1;
+            g.generation
+        };
+        self.note(format!("connect {name} as {driver_id}"));
         {
-            let mut g = self.inner.lock().unwrap();
+            let mut g = self.lock();
             g.snap = Snapshot {
                 status: "connecting".into(),
                 kind: "ble".into(),
@@ -207,12 +278,18 @@ impl Manager {
         let me = self.clone();
         let on_dc = OnDisconnectHandler::from_sync(move || {
             {
-                let mut g = me.inner.lock().unwrap();
+                let mut g = me.lock();
+                // A late report about an older connection must not clear the current one.
+                if g.generation != generation {
+                    return;
+                }
+                g.generation += 1;
                 g.address = None;
                 g.driver = None;
-                g.snap.status = "none".into();
-                g.snap.info = Some("Board disconnected".into());
+                g.position = None;
+                g.snap = Snapshot { status: "none".into(), info: Some("Board disconnected".into()), ..Default::default() };
             }
+            me.note("disconnected by the board or the system".into());
             me.publish();
         });
         let res: Result<(), String> = async {
@@ -223,7 +300,21 @@ impl Manager {
                 let me = self.clone();
                 let sub = h.subscribe_to(&address, ch, None, move |data: Vec<u8>| {
                     let events = {
-                        let mut g = me.inner.lock().unwrap();
+                        let mut g = me.lock();
+                        if g.generation != generation {
+                            return;
+                        }
+                        // Boards repeat their position several times a second; log changes only.
+                        // The last four bytes of a long packet are usually a running timestamp.
+                        let key = if data.len() > 8 { data[..data.len() - 4].to_vec() } else { data.clone() };
+                        if g.last_rx.as_ref() != Some(&key) {
+                            g.last_rx = Some(key);
+                            if g.log.len() >= 80 {
+                                g.log.pop_front();
+                            }
+                            let t = g.started.elapsed().as_millis();
+                            g.log.push_back(format!("{:>7}.{:03} rx {}", t / 1000, t % 1000, hex(&data)));
+                        }
                         match g.driver.as_mut() {
                             Some(d) => d.on_data(Some(ch), &data),
                             None => vec![],
@@ -242,22 +333,44 @@ impl Manager {
         }
         .await;
         if let Err(e) = res {
+            self.note(format!("connect failed: {e}"));
+            // Bump first so the disconnect report for this attempt is ignored.
+            let stale = {
+                let mut g = self.lock();
+                let stale = g.generation != generation;
+                if !stale {
+                    g.generation += 1;
+                }
+                stale
+            };
             let _ = h.disconnect_device(&address).await;
+            if stale {
+                return Err(e);
+            }
             {
-                let mut g = self.inner.lock().unwrap();
-                g.snap.status = "none".into();
-                g.snap.info = Some(format!("Could not connect: {e}"));
+                let mut g = self.lock();
+                g.snap = Snapshot { status: "none".into(), info: Some(format!("Could not connect: {e}")), ..Default::default() };
             }
             self.publish();
             return Err(e);
         }
         let init = driver.init();
-        {
-            let mut g = self.inner.lock().unwrap();
-            g.driver = Some(driver);
-            g.address = Some(address);
-            g.snap.status = "connected".into();
-            g.snap.info = None;
+        let replaced = {
+            let mut g = self.lock();
+            if g.generation != generation {
+                true
+            } else {
+                g.driver = Some(driver);
+                g.address = Some(address.clone());
+                g.snap.status = "connected".into();
+                g.snap.info = None;
+                false
+            }
+        };
+        if replaced {
+            // Disconnected (or replaced) while the connection was being set up.
+            let _ = h.disconnect_device(&address).await;
+            return Err("The board disconnected while connecting".into());
         }
         self.send(init).await;
         self.publish();
@@ -269,12 +382,12 @@ impl Manager {
     /// arrived after a few seconds, start the board again, then tell the user.
     fn watch_first_position(&self) {
         let me = self.clone();
-        let address = self.inner.lock().unwrap().address.clone();
+        let address = self.lock().address.clone();
         tauri::async_runtime::spawn(async move {
             for attempt in 0..3 {
                 tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                 let init = {
-                    let mut g = me.inner.lock().unwrap();
+                    let mut g = me.lock();
                     if g.address != address || g.snap.status != "connected" || g.snap.placement.is_some() {
                         return;
                     }
@@ -313,13 +426,13 @@ impl Manager {
         let mut reader = opened.try_clone().map_err(|e| e.to_string())?;
         let init = driver.init();
         let generation = {
-            let mut g = self.inner.lock().unwrap();
+            let mut g = self.lock();
             g.generation += 1;
             g.snap = Snapshot {
                 status: "connected".into(),
                 kind: "serial".into(),
-                driver: Some(driver_id),
-                name: Some(format!("{} ({port})", drivers::DRIVERS.iter().find(|d| Some(d.id) == g.snap.driver.as_deref()).map(|d| d.name).unwrap_or("Board"))),
+                driver: Some(driver_id.clone()),
+                name: Some(format!("{} ({port})", drivers::DRIVERS.iter().find(|d| d.id == driver_id).map(|d| d.name).unwrap_or("Board"))),
                 caps: Some(driver.caps()),
                 ..Default::default()
             };
@@ -331,21 +444,21 @@ impl Manager {
         std::thread::spawn(move || {
             let mut buf = [0u8; 1024];
             loop {
-                if me.inner.lock().unwrap().generation != generation {
+                if me.lock().generation != generation {
                     return;
                 }
                 match reader.read(&mut buf) {
                     Ok(0) => {}
                     Ok(n) => {
                         let events = {
-                            let mut g = me.inner.lock().unwrap();
+                            let mut g = me.lock();
                             g.driver.as_mut().map(|d| d.on_data(None, &buf[..n])).unwrap_or_default()
                         };
                         me.apply(events);
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {}
                     Err(e) => {
-                        let mut g = me.inner.lock().unwrap();
+                        let mut g = me.lock();
                         if g.generation == generation {
                             g.serial = None;
                             g.driver = None;
@@ -365,7 +478,7 @@ impl Manager {
 
     pub fn connect_virtual(&self) {
         {
-            let mut g = self.inner.lock().unwrap();
+            let mut g = self.lock();
             g.generation += 1;
             #[cfg(desktop)]
             {
@@ -395,7 +508,7 @@ impl Manager {
 
     pub fn virtual_set(&self, placement: &str) -> Result<(), String> {
         let p = Position::from_placement(placement).ok_or("bad placement")?;
-        if self.inner.lock().unwrap().snap.kind != "virtual" {
+        if self.lock().snap.kind != "virtual" {
             return Err("not a virtual board".into());
         }
         self.apply(vec![Event::Position(p)]);
@@ -404,7 +517,7 @@ impl Manager {
 
     pub async fn disconnect(&self) {
         let addr = {
-            let mut g = self.inner.lock().unwrap();
+            let mut g = self.lock();
             let a = g.address.take();
             g.generation += 1;
             #[cfg(desktop)]
@@ -429,7 +542,7 @@ impl Manager {
         idx.sort_unstable();
         idx.dedup();
         let out = {
-            let mut g = self.inner.lock().unwrap();
+            let mut g = self.lock();
             let names: Vec<String> = idx.iter().map(|i| sq_name(*i)).collect();
             if g.snap.leds == names {
                 return Ok(());

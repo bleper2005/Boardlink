@@ -237,6 +237,18 @@ export function BoardPage() {
               {b.caps?.leds !== "none" && <button class="btn" onClick={testLights}>Test lights</button>}
               <button class="btn" onClick={disconnect}>Disconnect</button>
             </div>
+            {b.kind !== "virtual" && (
+              <details>
+                <summary>Something not right?</summary>
+                <ul class="bullets">
+                  <li>Picture empty or wrong: lift one piece and put it back. If nothing changes, turn the board off and on, then connect again.</li>
+                  <li>Lights on the wrong squares, or pieces mirrored: please report it. It means this board model differs from the ones Boardlink knows.</li>
+                  <li>Moves register too early while sliding a piece: set Move confirmation to Careful in Settings.</li>
+                </ul>
+                <p class="quiet">A report helps most with the diagnostics attached. They contain the board's name and its recent Bluetooth messages, nothing else.</p>
+                <button class="btn small" onClick={async () => copy(await api.diagnostics(), "Diagnostics copied. Paste them into your report.")}>Copy diagnostics</button>
+              </details>
+            )}
           </div>
         </div>
       </div>
@@ -254,6 +266,9 @@ export function BoardPage() {
         </div>
         {link.scan.error && <p class="warn">{link.scan.error}</p>}
         {b.info && <p class="warn">{b.info}</p>}
+        {(link.scan.error || b.info) && api.inApp && (
+          <button class="btn small" onClick={async () => copy(await api.diagnostics(), "Diagnostics copied. Paste them into your report.")}>Copy diagnostics</button>
+        )}
         {known.length > 0 && (
           <ul class="list plain">
             {known.map((f) => (

@@ -198,7 +198,8 @@ export function startLichessGame(gameId: string): void {
   const me = lichess.user?.id;
   let initialFen = "startpos";
   const abort = new AbortController();
-
+  /** A move sent to Lichess that its stream has not confirmed yet. */
+  let pending: { uci: string; base: number; at: number } | null = null;
   const s: Session = {
     kind: "lichess",
     title: "Lichess",
@@ -209,13 +210,21 @@ export function startLichessGame(gameId: string): void {
     note: "Loading game",
     names: { w: "White", b: "Black" },
     onUserMove(m) {
+      if (pending) return; // one move at a time; wait for Lichess to confirm the last one
       const uci = m.from + m.to + (m.promotion ?? "");
+      const sentFrom = s.chess;
+      const mine = { uci, base: s.chess.history().length, at: Date.now() };
+      pending = mine;
       s.chess.move(m);
       beep();
       refresh();
       li.move(gameId, uci).catch((e) => {
-        s.chess.undo();
+        if (pending !== mine) return; // the stream already settled it
+        pending = null;
+        // Take the move back only if the position is still the one it was played in.
+        if (s.chess === sentFrom && s.chess.history().length === mine.base + 1) s.chess.undo();
         fail(e);
+        refresh();
       });
     },
     resign() {
@@ -238,6 +247,18 @@ export function startLichessGame(gameId: string): void {
         if (alt) c.move({ from: alt.slice(0, 2), to: alt.slice(2, 4) });
       }
     }
+    if (pending) {
+      if (c.history().length > pending.base || Date.now() - pending.at > 10000) pending = null;
+      else {
+        // An older state (a clock update, a draw offer) arrived before the confirmation:
+        // keep showing the move that is on its way.
+        try {
+          c.move({ from: pending.uci.slice(0, 2), to: pending.uci.slice(2, 4), promotion: pending.uci[4] });
+        } catch {
+          pending = null;
+        }
+      }
+    }
     const grew = c.history().length > s.chess.history().length;
     s.chess = c;
     if (grew && c.turn() === s.userColor) announce(lastMove(c));
@@ -256,7 +277,7 @@ export function startLichessGame(gameId: string): void {
   const player = (p: any) =>
     p?.aiLevel ? `Lichess AI level ${p.aiLevel}` : `${p?.name ?? "Opponent"}${p?.rating ? ` (${p.rating})` : ""}`;
 
-  li.stream(`/api/board/game/stream/${gameId}`, (ev) => {
+  const onEvent = (ev: any) => {
     if (ev.type === "gameFull") {
       initialFen = ev.initialFen ?? "startpos";
       s.userColor = ev.black?.id === me ? "b" : "w";
@@ -269,11 +290,34 @@ export function startLichessGame(gameId: string): void {
       s.note = ev.gone ? "Your opponent left the game" : "";
       refresh();
     }
-  }, abort.signal).catch((e) => {
-    if (abort.signal.aborted) return;
-    s.note = "Connection to Lichess lost";
-    fail(e);
-  });
+  };
+  // The stream ends when the network drops (common on phones). Lichess sends the whole
+  // game again on reconnect, so keep reopening it until the game is over.
+  void (async () => {
+    let failures = 0;
+    while (!abort.signal.aborted && !s.over) {
+      try {
+        await li.stream(`/api/board/game/stream/${gameId}`, (ev) => {
+          failures = 0;
+          onEvent(ev);
+        }, abort.signal);
+      } catch (e) {
+        if (abort.signal.aborted) return;
+        if (!li.token()) {
+          s.note = "Signed out of Lichess";
+          fail(e);
+          return refresh();
+        }
+        failures++;
+      }
+      if (abort.signal.aborted || s.over) return;
+      if (failures >= 2) {
+        s.note = "Connection to Lichess lost. Reconnecting";
+        refresh();
+      }
+      await new Promise((r) => setTimeout(r, Math.min(8000, 1000 + failures * 1500)));
+    }
+  })();
 
   setSession(s);
 }

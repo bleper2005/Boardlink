@@ -112,7 +112,14 @@ export async function stream(path: string, onLine: (obj: any) => void, signal: A
     while ((nl = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
-      if (line) onLine(JSON.parse(line));
+      if (!line) continue;
+      let obj: unknown;
+      try {
+        obj = JSON.parse(line);
+      } catch {
+        continue; // a damaged line must not end the stream
+      }
+      onLine(obj);
     }
   }
 }

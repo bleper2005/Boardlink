@@ -10,3 +10,8 @@ applyTheme();
 render(<App />, document.getElementById("app")!);
 void initLink();
 void initLichess();
+
+// A handle for the automated interface test (tools/uitest.mjs) and for debugging.
+import { link } from "./core/link";
+import { game } from "./core/session";
+(window as any).boardlink = { game, link };

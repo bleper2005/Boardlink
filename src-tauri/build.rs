@@ -13,6 +13,7 @@ fn main() {
             "board_state",
             "set_leds",
             "set_move_delay",
+            "board_diagnostics",
             "list_drivers",
             "open_site",
             "go_home",

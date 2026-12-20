@@ -3,7 +3,7 @@ import * as api from "../api";
 import { ENGINES } from "../engine";
 import { connected } from "../core/link";
 import { go, saveSettings, settings } from "../core/store";
-import { startComputerGame, startOtbGame } from "../modes/local";
+import { discardResumable, resumable, resumeLocal, startComputerGame, startOtbGame } from "../modes/local";
 import { answerChallenge, cancelChallenge, cancelSeek, challengeFriend, lichess, playAi, resume, seek, signIn, signOut, useToken } from "../modes/lichessPlay";
 import { Field, PageHead, Seg } from "./shared";
 
@@ -131,10 +131,23 @@ function Lichess() {
 export function PlayPage() {
   const info = ENGINES.find((e) => e.id === settings.engine) ?? ENGINES[0];
   const level = Math.min(settings.level, info.levels.length - 1);
+  const unfinished = resumable();
 
   return (
     <div class="page">
       <PageHead title="Play" />
+
+      {unfinished && (
+        <div class="notice">
+          <span>
+            <b>Unfinished game</b> · {unfinished.title}, {Math.ceil(unfinished.moves.length / 2)} moves played
+          </span>
+          <span class="row">
+            <button class="btn small primary" onClick={resumeLocal}>Continue</button>
+            <button class="btn small" onClick={discardResumable}>Discard</button>
+          </span>
+        </div>
+      )}
 
       {!connected() && (
         <div class="notice">
@@ -198,7 +211,7 @@ export function PlayPage() {
               <h3>Over the board</h3>
               <p class="quiet">Play a friend on the board. Every move is recorded and saved to Games.</p>
             </div>
-            <button class="btn primary" onClick={startOtbGame}>Start recording</button>
+            <button class="btn primary" onClick={() => startOtbGame()}>Start recording</button>
           </div>
           <ClockField />
         </div>

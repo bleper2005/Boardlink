@@ -126,6 +126,12 @@ export async function setLeds(squares: string[]): Promise<void> {
   return call("set_leds", { squares });
 }
 
+/** Board type, state and recent Bluetooth traffic as text, for bug reports. */
+export async function diagnostics(): Promise<string> {
+  if (!inApp) return `Boardlink (browser preview)\nboard: ${mock.name ?? "-"}\nplacement: ${mock.placement ?? "-"}`;
+  return call("board_diagnostics");
+}
+
 export async function setMoveDelay(millis: number): Promise<void> {
   if (inApp) await call("set_move_delay", { millis });
 }

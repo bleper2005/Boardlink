@@ -61,9 +61,16 @@ export class Engine {
   private worker: Worker;
   private ready: Promise<unknown>;
   private waiting: ((line: string) => void)[] = [];
+  /** Set when the engine could not start or crashed. */
+  failed = false;
 
   constructor(private info: EngineInfo) {
     this.worker = new Worker(info.url);
+    this.worker.onerror = () => {
+      this.failed = true;
+      // Wake everything that is waiting so no game hangs on a dead engine.
+      for (const word of ["uciok", "readyok", "bestmove (none)"]) this.waiting.slice().forEach((w) => w(word));
+    };
     this.worker.onmessage = (e) => {
       for (const line of String(e.data).split("\n")) this.waiting.slice().forEach((w) => w(line.trim()));
     };
@@ -94,8 +101,13 @@ export class Engine {
       if (level.elo) this.worker.postMessage(`setoption name UCI_Elo value ${level.elo}`);
     }
     this.worker.postMessage(`position fen ${fen}`);
+    if (this.failed) return null;
     const go = level.depth ? `go depth ${level.depth}` : `go movetime ${level.movetime}`;
-    const line = await this.until("bestmove", go);
+    // A depth search on a slow phone can run long; cap it, then ask for the move found so far.
+    const cap = window.setTimeout(() => this.worker.postMessage("stop"), level.depth ? 15000 : level.movetime + 8000);
+    const giveUp = new Promise<string>((r) => window.setTimeout(() => r("bestmove (none)"), level.depth ? 25000 : level.movetime + 18000));
+    const line = await Promise.race([this.until("bestmove", go), giveUp]);
+    clearTimeout(cap);
     const mv = line.split(/\s+/)[1];
     return mv && mv !== "(none)" && mv !== "0000" ? mv : null;
   }
