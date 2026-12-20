@@ -37,7 +37,7 @@ export async function login(): Promise<void> {
     redirect_uri: redirectUri(),
     code_challenge_method: "S256",
     code_challenge: b64url(new Uint8Array(digest)),
-    scope: "board:play",
+    scope: "board:play challenge:read challenge:write",
   });
   location.href = `${HOST}/oauth?${q}`;
 }
@@ -142,4 +142,16 @@ export async function action(gameId: string, what: "resign" | "abort" | "draw/ye
 
 export async function playing(): Promise<{ gameId: string; opponent: { username: string } }[]> {
   return (await ok(await api("/api/account/playing"))).nowPlaying ?? [];
+}
+
+export async function challengeUser(
+  username: string, minutes: number, increment: number, rated: boolean, color: string,
+): Promise<{ id: string }> {
+  const res = await ok(await api(`/api/challenge/${encodeURIComponent(username)}`,
+    form({ "clock.limit": minutes * 60, "clock.increment": increment, rated, color, variant: "standard" })));
+  return res.challenge ?? res;
+}
+
+export async function challengeReply(id: string, what: "accept" | "decline" | "cancel"): Promise<void> {
+  await ok(await api(`/api/challenge/${id}/${what}`, { method: "POST" }));
 }

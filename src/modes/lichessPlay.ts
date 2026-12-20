@@ -11,7 +11,20 @@ export const lichess: {
   busy: string;
   seeking: boolean;
   rated: boolean;
-} = { user: null, busy: "", seeking: false, rated: false };
+  /** Challenges other players sent to this account. */
+  incoming: Challenge[];
+  /** A challenge this account sent and is waiting on. */
+  outgoing: { id: string; to: string } | null;
+} = { user: null, busy: "", seeking: false, rated: false, incoming: [], outgoing: null };
+
+export interface Challenge {
+  id: string;
+  from: string;
+  time: string;
+  rated: boolean;
+  /** False for variants the board cannot play. */
+  playable: boolean;
+}
 
 let seekAbort: AbortController | null = null;
 let eventAbort: AbortController | null = null;
@@ -63,7 +76,35 @@ function listen(): void {
     while (!signal.aborted && li.token()) {
       try {
         await li.stream("/api/stream/event", (ev) => {
+          if (ev.type === "challenge" && ev.challenge?.id) {
+            const c = ev.challenge;
+            if (c.challenger?.id === lichess.user?.id) return;
+            lichess.incoming = [
+              ...lichess.incoming.filter((x) => x.id !== c.id),
+              {
+                id: c.id,
+                from: `${c.challenger?.name ?? "Someone"}${c.challenger?.rating ? ` (${c.challenger.rating})` : ""}`,
+                time: c.timeControl?.show ?? "no clock",
+                rated: !!c.rated,
+                playable: c.variant?.key === "standard" && c.timeControl?.type === "clock",
+              },
+            ];
+            beep(700, 150);
+            return refresh();
+          }
+          if ((ev.type === "challengeCanceled" || ev.type === "challengeDeclined") && ev.challenge?.id) {
+            lichess.incoming = lichess.incoming.filter((x) => x.id !== ev.challenge.id);
+            const sent = lichess.outgoing;
+            if (sent && sent.id === ev.challenge.id) {
+              const to = sent.to;
+              lichess.outgoing = null;
+              if (ev.type === "challengeDeclined") toast(`${to} declined the challenge`);
+            }
+            return refresh();
+          }
           if (ev.type !== "gameStart" || !ev.game?.gameId) return;
+          lichess.incoming = lichess.incoming.filter((x) => x.id !== ev.game.gameId);
+          if (lichess.outgoing?.id === ev.game.gameId) lichess.outgoing = null;
           if (game.session && !game.session.over) return; // never interrupt a running game
           lichess.busy = "";
           lichess.seeking = false;
@@ -115,6 +156,32 @@ export async function playAi(level: number, minutes: number, increment: number):
     fail(e);
   }
   refresh();
+}
+
+export async function challengeFriend(username: string, minutes: number, increment: number): Promise<void> {
+  const to = username.trim();
+  if (!to) return;
+  try {
+    const color = settings.color === "r" ? "random" : settings.color === "w" ? "white" : "black";
+    const c = await li.challengeUser(to, minutes, increment, lichess.rated, color);
+    lichess.outgoing = { id: c.id, to };
+  } catch (e) {
+    fail(e);
+  }
+  refresh();
+}
+
+export async function cancelChallenge(): Promise<void> {
+  const out = lichess.outgoing;
+  lichess.outgoing = null;
+  refresh();
+  if (out) await li.challengeReply(out.id, "cancel").catch(() => {});
+}
+
+export async function answerChallenge(id: string, accept: boolean): Promise<void> {
+  lichess.incoming = lichess.incoming.filter((x) => x.id !== id);
+  refresh();
+  await li.challengeReply(id, accept ? "accept" : "decline").catch(fail);
 }
 
 export async function resume(): Promise<void> {

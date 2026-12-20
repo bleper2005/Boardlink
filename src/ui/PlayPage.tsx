@@ -4,11 +4,11 @@ import { ENGINES } from "../engine";
 import { connected } from "../core/link";
 import { go, saveSettings, settings } from "../core/store";
 import { startComputerGame, startOtbGame } from "../modes/local";
-import { cancelSeek, lichess, playAi, resume, seek, signIn, signOut, useToken } from "../modes/lichessPlay";
+import { answerChallenge, cancelChallenge, cancelSeek, challengeFriend, lichess, playAi, resume, seek, signIn, signOut, useToken } from "../modes/lichessPlay";
 import { Field, PageHead, Seg } from "./shared";
 
 const TIME_CONTROLS: [number, number][] = [[10, 0], [10, 5], [15, 10], [30, 0], [30, 20]];
-const AI_TIMES: [string, string][] = [["5,3", "5+3"], ["10,0", "10+0"], ["15,10", "15+10"], ["30,0", "30+0"]];
+const AI_TIMES: [string, string][] = [["3,2", "3+2"], ["5,3", "5+3"], ["10,0", "10+0"], ["15,10", "15+10"], ["30,0", "30+0"]];
 
 const CLOCKS: [string, string][] = [["", "No clock"], ["5+3", "5+3"], ["10+0", "10+0"], ["15+10", "15+10"], ["30+0", "30+0"]];
 
@@ -24,6 +24,8 @@ function Lichess() {
   const [token, setToken] = useState("");
   const [aiLevel, setAiLevel] = useState(3);
   const [aiTime, setAiTime] = useState("10,0");
+  const [friend, setFriend] = useState("");
+  const [friendTime, setFriendTime] = useState("10,0");
 
   if (!lichess.user) {
     return (
@@ -65,6 +67,23 @@ function Lichess() {
         </div>
       )}
 
+      {lichess.incoming.map((c) => (
+        <div class="notice" key={c.id}>
+          <span>{c.from} challenges you · {c.time} · {c.rated ? "rated" : "casual"}{c.playable ? "" : " · variant not supported"}</span>
+          <span class="row">
+            {c.playable && <button class="btn small primary" onClick={() => answerChallenge(c.id, true)}>Accept</button>}
+            <button class="btn small" onClick={() => answerChallenge(c.id, false)}>Decline</button>
+          </span>
+        </div>
+      ))}
+
+      {lichess.outgoing && (
+        <div class="notice">
+          Waiting for {lichess.outgoing.to} to accept
+          <button class="btn small" onClick={cancelChallenge}>Cancel</button>
+        </div>
+      )}
+
       <Field label="Find an opponent">
         <div class="row">
           {TIME_CONTROLS.map(([min, inc]) => (
@@ -91,10 +110,20 @@ function Lichess() {
         </div>
       </Field>
 
+      <Field label="Challenge a friend">
+        <div class="row">
+          <input value={friend} onInput={(e) => setFriend((e.target as HTMLInputElement).value)} placeholder="Lichess username" autocomplete="off" spellcheck={false} />
+          <select value={friendTime} onChange={(e) => setFriendTime((e.target as HTMLSelectElement).value)}>
+            {AI_TIMES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+          <button class="btn" disabled={!friend.trim() || !!lichess.outgoing} onClick={() => { const [fm, fi] = friendTime.split(",").map(Number); void challengeFriend(friend, fm, fi); }}>Send</button>
+        </div>
+        <p class="quiet">Blitz works against friends and the AI. Uses the Rated box and colour choice above and below.</p>
+      </Field>
+
       <div class="row">
         <button class="btn" onClick={resume}>Resume a game in progress</button>
       </div>
-      <p class="quiet">Challenges you accept on lichess.org open here by themselves.</p>
     </div>
   );
 }
