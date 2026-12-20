@@ -9,10 +9,12 @@
 - [x] Windows build, Android build, CI with unsigned iOS IPA
 
 ## 0.2 – more boards
-- [ ] DGT e-Board over USB serial and classic Bluetooth (needs a serial transport)
+- [x] DGT e-Board over USB serial and classic Bluetooth (desktop, experimental)
 - [ ] DGT Pegasus (BLE)
-- [ ] Certabo (USB serial, RFID calibration step)
-- [ ] Occupancy-only boards (Tabutronic Sentio, Square Off, GoChess): lift/place tracking
+- [x] Certabo (USB serial, learns pieces from the starting position; experimental)
+- [x] Extra engines (Lozza, tomitankChess), puzzles, saved games, auto-reconnect
+- [ ] Serial boards on Android (USB host)
+- [ ] Occupancy-only boards (Tabutronic Sentio, Square Off, GoChess): drivers (move logic is done)
 - [ ] Chessnut over USB HID on Windows
 - [ ] Chessnut Move / Evo
 

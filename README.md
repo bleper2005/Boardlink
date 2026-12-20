@@ -12,8 +12,11 @@ Status: early (0.1). The name is a working title.
   from the board and lights up the opponent's moves.
 - **Lichess** – sign in with OAuth and play rapid/classical pairings, AI games or friend
   challenges through the official Board API.
-- **Play the computer** – Stockfish runs on the device, offline, six strength levels.
-- **Over the board** – record a two-player game and copy the PGN.
+- **Play the computer** – Stockfish, Lozza or tomitankChess run on the device, offline, six
+  strength levels each.
+- **Puzzles** – Lichess puzzles on your real board, with a rating that follows your results.
+- **Over the board** – record a two-player game and copy the PGN. Finished games are kept
+  in a list on the home screen.
 - **Virtual board** – an on-screen stand-in for a real board, for trying the app and for
   developing without hardware.
 - Board lights guide you: squares that differ from the game position light up, so you always
@@ -25,7 +28,9 @@ Status: early (0.1). The name is a working title.
 | --- | --- | --- |
 | Chessnut Air, Air+, Pro, Go | Bluetooth LE | Implemented from public protocol notes, needs hardware reports |
 | Millennium ChessLink (eONE, Exclusive, Supreme Tournament, King Performance) | Bluetooth LE | Experimental |
-| DGT (USB/Bluetooth e-Boards, Pegasus), Certabo, Square Off, Tabutronic, iChessOne, ChessUp | – | Planned, see [ROADMAP.md](ROADMAP.md) |
+| DGT e-Boards | USB / Bluetooth serial (desktop) | Experimental |
+| Certabo | USB serial (desktop) | Experimental |
+| DGT Pegasus, Square Off, Tabutronic, iChessOne, ChessUp, Chessnut Move/Evo | – | Planned, see [ROADMAP.md](ROADMAP.md) |
 
 If you own a board, reports are the most useful contribution: see
 [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -56,6 +61,10 @@ npm run tauri android build  # Android APK/AAB (run `npm run tauri android init`
 npm test                     # sync-logic tests
 cargo test --manifest-path src-tauri/Cargo.toml   # protocol tests
 ```
+
+On drives without symbolic-link support (exFAT), the Android step fails at the end; run
+`tools/android-apk.sh` instead. `node tools/smoke.mjs` drives the built Windows app through
+its real window as an end-to-end check.
 
 `npm run dev` alone serves the UI in a browser with the virtual board, which is enough for
 most UI work.

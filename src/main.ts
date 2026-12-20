@@ -55,7 +55,8 @@ interface Session {
 
 let board: BoardState;
 let session: Session | null = null;
-let view: "home" | "lichess" = "home";
+let view: "home" | "lichess" | "analysis" = "home";
+let analysis: { engine: Engine | null; turn: "w" | "b"; fen: string; line: string; score: string; depth: number } = { engine: null, turn: "w", fen: "", line: "", score: "", depth: 0 };
 let dialog: "connect" | "settings" | null = null;
 let scan: { busy: boolean; found: FoundBoard[]; error: string; showAll: boolean } = { busy: false, found: [], error: "", showAll: false };
 let drivers: DriverInfo[] = [];
@@ -342,6 +343,80 @@ async function startPuzzle() {
   setSession(s);
 }
 
+// ---------- analysis of whatever is on the board ----------
+function analysisFen(): string | null {
+  const placement = board.status === "connected" ? board.placement : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+  if (!placement || placement.includes("?")) return null;
+  const cells = expand(placement);
+  if (cells.filter((c) => c === "K").length !== 1 || cells.filter((c) => c === "k").length !== 1) return null;
+  const at = (sq: number, p: string) => cells[sq] === p;
+  let castle = "";
+  if (at(4, "K") && at(7, "R")) castle += "K";
+  if (at(4, "K") && at(0, "R")) castle += "Q";
+  if (at(60, "k") && at(63, "r")) castle += "k";
+  if (at(60, "k") && at(56, "r")) castle += "q";
+  const fen = `${placement} ${analysis.turn} ${castle || "-"} - 0 1`;
+  try {
+    new Chess(fen);
+    return fen;
+  } catch {
+    return null;
+  }
+}
+
+function runAnalysis() {
+  if (view !== "analysis" || session) {
+    analysis.engine?.dispose();
+    analysis.engine = null;
+    analysis.fen = "";
+    return;
+  }
+  const fen = analysisFen();
+  if (fen === analysis.fen) return;
+  analysis.fen = fen ?? "";
+  analysis.line = "";
+  analysis.score = "";
+  analysis.depth = 0;
+  if (!fen) return;
+  analysis.engine ??= new Engine(ENGINES[0]);
+  analysis.engine.analyse(fen, (i) => {
+    if (analysis.fen !== fen) return;
+    const c = new Chess(fen);
+    const san: string[] = [];
+    for (const u of i.pv.slice(0, 8)) {
+      try {
+        san.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san);
+      } catch {
+        break;
+      }
+    }
+    analysis.line = san.join(" ");
+    analysis.score = i.score;
+    analysis.depth = i.depth;
+    const el = document.getElementById("an-out");
+    if (el) el.innerHTML = analysisOut();
+  });
+}
+
+function analysisOut(): string {
+  if (!analysis.fen) return `<p>Put a legal position on the board (both kings present).</p>`;
+  if (!analysis.score) return `<p>Thinking…</p>`;
+  return `<div class="score">${esc(analysis.score)}</div><p>Depth ${analysis.depth}</p><p class="pv">${esc(analysis.line)}</p>`;
+}
+
+function analysisView(): string {
+  return `<div class="game">
+    <div class="boardcol"><div id="aboard"></div></div>
+    <div class="panel">
+      <h2>Analysis</h2>
+      <p>Shows what Stockfish thinks of the position on your board. Move pieces freely.</p>
+      <div class="segs"><button class="seg ${analysis.turn === "w" ? "act" : ""}" data-act="an-turn" data-v="w">White to move</button><button class="seg ${analysis.turn === "b" ? "act" : ""}" data-act="an-turn" data-v="b">Black to move</button></div>
+      <div id="an-out">${analysisOut()}</div>
+      <div class="row"><button data-act="an-fen">Copy FEN</button><button data-act="view-home">Close</button></div>
+      ${board.kind === "virtual" ? `<div class="virtual"><h3>Virtual board</h3><div id="vboard"></div></div>` : ""}
+    </div></div>`;
+}
+
 // ---------- lichess ----------
 const LI_STATUS: Record<string, string> = {
   mate: "Checkmate", resign: "Resignation", stalemate: "Stalemate", timeout: "Opponent left",
@@ -614,6 +689,7 @@ function homeView(): string {
         <p>Opens the full chess.com site. Sign in there as usual, start any game, and your board plays the moves.</p>
         <button class="primary" data-act="site" data-v="chesscom">Play online</button>
         <button data-act="site" data-v="chesscom-computer">Play bots</button>
+        <details><summary>Sign-in help</summary><p>Sign in with your chess.com username and password. Google blocks its sign-in button inside apps, so if your account uses Google, first add a password on chess.com under Settings → Account.</p></details>
       </section>
       <section class="card">
         <h2>Lichess</h2>
@@ -624,6 +700,11 @@ function homeView(): string {
         <h2>Puzzles</h2>
         <p>Set up the position on your board with the lights as a guide, then find the winning move. Your rating: ${settings.puzzleRating}.</p>
         <button class="primary" data-act="start-puzzle">Solve a puzzle</button>
+      </section>
+      <section class="card">
+        <h2>Analysis</h2>
+        <p>Set up any position on the board and see the engine's evaluation and best line.</p>
+        <button class="primary" data-act="view-analysis">Analyse the board</button>
       </section>
       <section class="card">
         <h2>Over the board</h2>
@@ -762,7 +843,8 @@ function settingsDialog(): string {
 function update() {
   if (session?.over) saveGame(session);
   sync();
-  const main = session ? gameView(session) : view === "lichess" ? lichessView() : homeView();
+  runAnalysis();
+  const main = session ? gameView(session) : view === "lichess" ? lichessView() : view === "analysis" ? analysisView() : homeView();
   $app.innerHTML = `
     <header><button class="brand" data-act="view-home">Boardlink</button><span class="grow"></span>
       ${boardChip()}<button class="chip" data-act="dialog-settings">Settings</button></header>
@@ -779,6 +861,8 @@ function update() {
   }
   const $v = document.getElementById("vboard");
   if ($v && board.placement) renderBoard($v, board.placement, { flipped: s?.flipped, leds: board.leds, selected: vSelected, onSquare: clickVirtual });
+  const $a = document.getElementById("aboard");
+  if ($a) renderBoard($a, board.status === "connected" && board.placement ? board.placement : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
   const $d = document.getElementById("dboard");
   if ($d && board.placement) renderBoard($d, board.placement, { leds: board.leds });
 }
@@ -880,6 +964,9 @@ $app.addEventListener("click", async (e) => {
     case "toast": toast = ""; break;
     case "view-home": if (!session) view = "home"; break;
     case "view-lichess": view = "lichess"; break;
+    case "view-analysis": view = "analysis"; break;
+    case "an-turn": analysis.turn = el.dataset.v as "w" | "b"; break;
+    case "an-fen": if (analysis.fen) await navigator.clipboard.writeText(analysis.fen).catch(() => {}); toast = analysis.fen ? "FEN copied" : "No legal position on the board"; break;
     case "color": settings.color = el.dataset.v as Settings["color"]; saveSettings(); break;
     case "start-engine": return startEngineGame();
     case "start-free": return startFreeGame();

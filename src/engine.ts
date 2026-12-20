@@ -100,6 +100,27 @@ export class Engine {
     return mv && mv !== "(none)" && mv !== "0000" ? mv : null;
   }
 
+  /** Open-ended analysis; calls back with each new depth. Call stop() or dispose() to end. */
+  async analyse(fen: string, onInfo: (i: { depth: number; score: string; pv: string[] }) => void): Promise<void> {
+    await this.ready;
+    this.worker.postMessage("stop");
+    this.worker.postMessage("setoption name UCI_LimitStrength value false");
+    this.worker.postMessage("setoption name Skill Level value 20");
+    this.waiting = this.waiting.filter((w) => !(w as any).analysis);
+    const black = fen.split(" ")[1] === "b";
+    const fn = (line: string) => {
+      const m = /^info .*?depth (\d+) .*?score (cp|mate) (-?\d+).*? pv (.+)$/.exec(line);
+      if (!m) return;
+      let v = Number(m[3]) * (black ? -1 : 1);
+      const score = m[2] === "mate" ? `#${v}` : `${v > 0 ? "+" : ""}${(v / 100).toFixed(1)}`;
+      onInfo({ depth: Number(m[1]), score, pv: m[4].split(" ") });
+    };
+    (fn as any).analysis = true;
+    this.waiting.push(fn);
+    this.worker.postMessage(`position fen ${fen}`);
+    this.worker.postMessage("go depth 22");
+  }
+
   dispose(): void {
     this.worker.terminate();
   }
