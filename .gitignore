@@ -8,3 +8,4 @@ src-tauri/gen/schemas/
 keystore.properties
 .DS_Store
 src-tauri/gen/android/app/src/main/jniLibs/
+src-tauri/gen/android/.kotlin/

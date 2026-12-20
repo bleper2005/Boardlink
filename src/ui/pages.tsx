@@ -1,0 +1,321 @@
+// Puzzles, Analysis, Games, Board and Settings pages.
+import { Chess } from "chess.js";
+import { useEffect, useState } from "preact/hooks";
+import * as api from "../api";
+import { placementOf } from "../sync";
+import { clickVirtual, connect, connectSerial, connected, disconnect, link, loadDrivers, scan, testLights, virtualRemove } from "../core/link";
+import { copy, deleteGame, library, refresh, saveSettings, settings, type SavedGame } from "../core/store";
+import { analysis, analysisPlacement } from "../modes/analysis";
+import { puzzleStats, startPuzzle } from "../modes/puzzle";
+import { Board } from "./Board";
+import { Field, PageHead, Seg, Toggle } from "./shared";
+
+const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+
+export function PuzzlesPage() {
+  return (
+    <div class="page">
+      <PageHead title="Puzzles" sub="Tactics on your real board. The lights show where the pieces go, then you find the move." />
+      <div class="block">
+        <div class="stats">
+          <div><b>{settings.puzzleRating}</b><span>Rating</span></div>
+          <div><b>{puzzleStats.solved}</b><span>Solved</span></div>
+          <div><b>{puzzleStats.streak}</b><span>In a row</span></div>
+        </div>
+        <button class="btn primary big" onClick={() => startPuzzle()}>Solve a puzzle</button>
+        <p class="quiet">Puzzles are picked near your rating. Using a hint counts as a miss.</p>
+      </div>
+    </div>
+  );
+}
+
+export function AnalysisPage() {
+  const virtual = link.board.kind === "virtual";
+  return (
+    <div class="page wide">
+      <PageHead title="Analysis" sub="Put any position on the board to see what Stockfish thinks of it." />
+      <div class="split">
+        <div class="stage">
+          <Board
+            placement={analysisPlacement()}
+            leds={virtual ? link.board.leds : undefined}
+            selected={virtual ? link.vSelected : null}
+            onSquare={virtual ? clickVirtual : undefined}
+          />
+        </div>
+        <div class="block">
+          <Field label="Side to move">
+            <Seg value={analysis.turn} options={[["w", "White"], ["b", "Black"]]} onChange={(v) => { analysis.turn = v; refresh(); }} />
+          </Field>
+          {!analysis.fen ? (
+            <p class="quiet">This position is not legal. Check both kings and whose move it is.</p>
+          ) : !analysis.score ? (
+            <p class="quiet">Thinking…</p>
+          ) : (
+            <div>
+              <div class="eval">{analysis.score}</div>
+              {analysis.depth > 0 && <p class="quiet">Depth {analysis.depth}. Positive means White is better.</p>}
+              <p class="line">{analysis.line}</p>
+            </div>
+          )}
+          <div class="actions">
+            <button class="btn" disabled={!analysis.fen} onClick={() => copy(analysis.fen, "FEN copied")}>Copy FEN</button>
+            {virtual && link.vSelected && <button class="btn" onClick={virtualRemove}>Remove {link.vSelected}</button>}
+          </div>
+          {!connected() && <p class="quiet">Connect a board to analyse your own positions.</p>}
+          {virtual && <p class="quiet">Virtual board: click a piece, then a square.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Replay({ g, onClose }: { g: SavedGame; onClose: () => void }) {
+  const [ply, setPly] = useState(0);
+  const chess = new Chess();
+  try {
+    chess.loadPgn(g.pgn);
+  } catch {
+    /* show the start position */
+  }
+  const moves = chess.history({ verbose: true });
+  const at = Math.min(ply, moves.length);
+  const placement = at === 0 ? START : placementOf(moves[at - 1].after);
+  const last = at > 0 ? ([moves[at - 1].from, moves[at - 1].to] as [string, string]) : null;
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") setPly((p) => Math.min(p + 1, moves.length));
+      if (e.key === "ArrowLeft") setPly((p) => Math.max(p - 1, 0));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [moves.length]);
+
+  return (
+    <div class="split">
+      <div class="stage">
+        <Board placement={placement} lastMove={last} />
+      </div>
+      <div class="block">
+        <h3>{g.white} – {g.black}</h3>
+        <p class="quiet">{g.date} · {g.title} · {g.result}</p>
+        <div class="row">
+          <button class="btn" onClick={() => setPly(0)}>Start</button>
+          <button class="btn" onClick={() => setPly(Math.max(at - 1, 0))}>Back</button>
+          <button class="btn" onClick={() => setPly(Math.min(at + 1, moves.length))}>Forward</button>
+          <button class="btn" onClick={() => setPly(moves.length)}>End</button>
+        </div>
+        <ol class="moves tall">
+          {Array.from({ length: Math.ceil(moves.length / 2) }, (_, i) => (
+            <li key={i}>
+              <span class="no">{i + 1}</span>
+              <span class={`pick ${at === i * 2 + 1 ? "cur" : ""}`} onClick={() => setPly(i * 2 + 1)}>{moves[i * 2].san}</span>
+              <span class={`pick ${at === i * 2 + 2 ? "cur" : ""}`} onClick={() => setPly(i * 2 + 2)}>{moves[i * 2 + 1]?.san ?? ""}</span>
+            </li>
+          ))}
+        </ol>
+        <div class="actions">
+          <button class="btn" onClick={() => copy(g.pgn, "PGN copied")}>Copy PGN</button>
+          <button class="btn danger" onClick={() => { deleteGame(g.id); onClose(); }}>Delete</button>
+          <button class="btn" onClick={onClose}>Back to list</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GamesPage() {
+  const [open, setOpen] = useState<number | null>(null);
+  const g = library.games.find((x) => x.id === open);
+  if (g) {
+    return (
+      <div class="page wide">
+        <PageHead title="Games" />
+        <Replay key={g.id} g={g} onClose={() => setOpen(null)} />
+      </div>
+    );
+  }
+  return (
+    <div class="page">
+      <PageHead title="Games" sub="Games you finish are kept here, on this device." />
+      {!library.games.length ? (
+        <div class="block"><p class="quiet">Nothing yet. Your first finished game will show up here.</p></div>
+      ) : (
+        <ul class="list">
+          {library.games.map((x) => (
+            <li key={x.id}>
+              <button class="list-row" onClick={() => setOpen(x.id)}>
+                <span>
+                  <b>{x.white} – {x.black}</b>
+                  <span class="quiet block">{x.date} · {x.title} · {x.moves} moves</span>
+                </span>
+                <span class="result">{x.result}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function BoardPage() {
+  const [bleDriver, setBleDriver] = useState("");
+  const [port, setPort] = useState("");
+  const [serialDriver, setSerialDriver] = useState("");
+  useEffect(() => {
+    void loadDrivers();
+  }, []);
+
+  const b = link.board;
+  const ble = link.drivers.filter((d) => d.transport === "ble");
+  const serial = link.drivers.filter((d) => d.transport === "serial");
+
+  if (connected()) {
+    return (
+      <div class="page wide">
+        <PageHead title="Board" />
+        <div class="split">
+          <div class="stage">
+            {b.placement ? (
+              <Board placement={b.placement} leds={b.leds} selected={b.kind === "virtual" ? link.vSelected : null} onSquare={b.kind === "virtual" ? clickVirtual : undefined} />
+            ) : (
+              <div class="block"><p class="quiet">Waiting for the board to report its pieces…</p></div>
+            )}
+          </div>
+          <div class="block">
+            <h3>{b.name}</h3>
+            <p class="quiet">
+              Connected{b.battery != null ? ` · battery ${b.battery}%${b.charging ? ", charging" : ""}` : ""}
+            </p>
+            {b.info && <p class="quiet">{b.info}</p>}
+            {b.caps?.experimental && <p class="warn">Support for this board is new and untested. Please report how it behaves.</p>}
+            <p class="quiet">The picture shows what the board senses right now. If it matches your pieces, everything is set.</p>
+            <div class="actions">
+              {b.caps?.leds !== "none" && <button class="btn" onClick={testLights}>Test lights</button>}
+              <button class="btn" onClick={disconnect}>Disconnect</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const known = link.scan.found.filter((f) => f.driver);
+  const other = link.scan.found.filter((f) => !f.driver);
+  return (
+    <div class="page">
+      <PageHead title="Board" sub="Turn your board on and close the manufacturer's app. A board talks to one app at a time." />
+      <div class="block">
+        <div class="row">
+          <button class="btn primary big" disabled={link.scan.busy} onClick={scan}>{link.scan.busy ? "Scanning…" : "Scan for boards"}</button>
+        </div>
+        {link.scan.error && <p class="warn">{link.scan.error}</p>}
+        {b.info && <p class="warn">{b.info}</p>}
+        {known.length > 0 && (
+          <ul class="list plain">
+            {known.map((f) => (
+              <li key={f.address} class="list-row static">
+                <span><b>{f.name}</b></span>
+                <button class="btn primary" onClick={() => connect(f, f.driver!)}>Connect</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!link.scan.busy && link.scan.found.length > 0 && !known.length && <p class="quiet">No supported board found nearby.</p>}
+        {other.length > 0 && (
+          <details>
+            <summary>Other Bluetooth devices ({other.length})</summary>
+            <p class="quiet">If your board shows up under another name, choose its type and connect.</p>
+            <select value={bleDriver || ble[0]?.id} onChange={(e) => setBleDriver((e.target as HTMLSelectElement).value)}>
+              {ble.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            <ul class="list plain">
+              {other.map((f) => (
+                <li key={f.address} class="list-row static">
+                  <span>{f.name}</span>
+                  <button class="btn small" onClick={() => connect(f, bleDriver || ble[0]?.id)}>Connect</button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+
+      {api.inApp && serial.length > 0 && (
+        <div class="block">
+          <h3>USB boards</h3>
+          <p class="quiet">DGT and Certabo boards connect through a serial port.</p>
+          {link.ports.length ? (
+            <div class="row">
+              <select value={port || link.ports[0]} onChange={(e) => setPort((e.target as HTMLSelectElement).value)}>
+                {link.ports.map((p) => <option key={p}>{p}</option>)}
+              </select>
+              <select value={serialDriver || serial[0].id} onChange={(e) => setSerialDriver((e.target as HTMLSelectElement).value)}>
+                {serial.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+              <button class="btn primary" onClick={() => connectSerial(port || link.ports[0], serialDriver || serial[0].id)}>Connect</button>
+            </div>
+          ) : (
+            <p class="quiet">No serial port found. Plug the board in, then refresh.</p>
+          )}
+          <button class="btn small" onClick={loadDrivers}>Refresh ports</button>
+        </div>
+      )}
+
+      <div class="block">
+        <div class="block-head">
+          <div>
+            <h3>No board yet?</h3>
+            <p class="quiet">The virtual board behaves like a real one, on screen. Good for trying things out.</p>
+          </div>
+          <button class="btn" onClick={() => api.connectVirtual()}>Use virtual board</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>Supported boards</h3>
+        <ul class="bullets">
+          {link.drivers.map((d) => <li key={d.id}>{d.name}{d.experimental ? " (untested)" : ""}</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  const set = <K extends keyof typeof settings>(k: K, v: (typeof settings)[K]) => {
+    settings[k] = v;
+    saveSettings();
+  };
+  return (
+    <div class="page">
+      <PageHead title="Settings" />
+      <div class="block">
+        <Toggle label="Move sound" checked={settings.sound} onChange={(v) => set("sound", v)} />
+        <Toggle label="Say moves out loud" hint="Reads your opponent's move so you don't need to look at the screen." checked={settings.speak} onChange={(v) => set("speak", v)} />
+        <Toggle label="Reconnect to my board" hint="Looks for the last board when the app starts or the connection drops." checked={settings.autoConnect} onChange={(v) => set("autoConnect", v)} />
+      </div>
+      <div class="block">
+        <Field label="Appearance">
+          <Seg value={settings.theme} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => set("theme", v)} />
+        </Field>
+        <Field label="Board colours">
+          <Seg value={settings.boardTheme} options={[["green", "Green"], ["brown", "Wood"], ["slate", "Slate"]]} onChange={(v) => set("boardTheme", v)} />
+        </Field>
+        <Field label="Pieces">
+          <Seg value={settings.pieceSet} options={[["cburnett", "Classic"], ["chessnut", "Modern"]]} onChange={(v) => set("pieceSet", v)} />
+        </Field>
+        <div class="preview"><Board placement="r1bqk2r/8/8/8/8/8/8/R1BQK2R" coords={false} /></div>
+      </div>
+      <div class="block">
+        <h3>About</h3>
+        <p class="quiet">
+          Boardlink 0.2. Free software under the GPL-3.0 licence. It only relays the moves you make on your board and never
+          helps you during online games.
+        </p>
+      </div>
+    </div>
+  );
+}

@@ -65,6 +65,7 @@ try {
   const home = await attach();
   await sleep(1500);
   check("app page loads", /tauri\.localhost|localhost/.test(home), home);
+  check("interface renders", (await J(`await new Promise(r => setTimeout(r, 1500)); return document.querySelectorAll(".nav-item").length`)) === 6);
 
   const drivers = await J(`return (await window.__TAURI__.core.invoke("list_drivers")).map(d => d.id)`);
   check("drivers listed", Array.isArray(drivers) && drivers.includes("chessnut"), drivers);
@@ -99,7 +100,13 @@ try {
     check("site can read the board", remote === "connected", remote);
     const denied = await J(`return await window.__TAURI_INTERNALS__.invoke("scan_boards", { millis: 100 })`);
     check("site cannot use other commands", !!denied?.error, denied);
-    const fen = await J(`return document.querySelector("wc-chess-board, chess-board")?.game?.getFEN?.() ?? null`);
+    // The site can take a while to build its board, and the bridge waits 350 ms before relaying.
+    let fen = null;
+    for (let i = 0; i < 80; i++) {
+      fen = await J(`return document.querySelector("wc-chess-board, chess-board")?.game?.getFEN?.() ?? null`);
+      if (typeof fen === "string" && fen.includes("4P3")) break;
+      await sleep(500);
+    }
     check("site board found", typeof fen === "string", fen);
     check("bridge relayed e2-e4 from the board to the site", String(fen).includes("4P3"), fen);
 

@@ -76,7 +76,7 @@ most UI work.
 - `src-tauri/src/manager.rs` – Bluetooth connection, state, LEDs
 - `src/sync.ts` – compares the physical board with the game and finds the move played
 - `src/inject/bridge.ts` – the script that runs inside chess sites
-- `src/main.ts` – UI
+- `src/main.tsx` – UI
 - `docs/protocols/` – protocol notes per board
 
 ## Licence

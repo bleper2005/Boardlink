@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Boardlink",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "io.github.boardlink",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -18,14 +18,26 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "category": "BoardGame",
     "shortDescription": "Play on chess sites with your electronic chessboard",
     "longDescription": "Open-source companion app for electronic chessboards (Chessnut, Millennium and more). Play chess.com, Lichess and a built-in engine on a real board.",
     "license": "GPL-3.0-or-later",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "iOS": {
       "minimumSystemVersion": "14.0"
+    },
+    "android": {
+      "minSdkVersion": 26
     }
   }
 }
