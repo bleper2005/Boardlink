@@ -27,9 +27,15 @@ Square order: h8, g8 … a8, h7 … a1.
 
 Nibble codes: 0 empty, 1 q, 2 k, 3 b, 4 p, 5 n, 6 R, 7 P, 8 r, 9 B, A N, B Q, C K.
 
+## USB (HID)
+The same commands and reports travel over the USB cable as HID reports: vendor id `2D80`,
+product id `80xx`–`86xx`. The first byte of each report is the packet's first byte (`01`
+position, `2A` battery reply). Commands should be spaced about 200 ms apart; the board drops
+commands that follow each other too closely. Boardlink uses this on Windows as a second way
+to connect.
+
 ## Open questions
-- Whether the Go differs from the Air in any packet (sources treat them as identical).
-- MTU: the 38-byte report needs an ATT MTU of at least 41.
+- MTU: the 38-byte report needs an ATT MTU of at least 41. Android requests 517 on connect.
 
 ## Cross-checks
 
@@ -42,3 +48,6 @@ descriptions of the protocol:
 - The "Chessnut Air BLE protocol emulation" write-up by joojoooo (GitHub gist), whose starting
   position packet is a unit test in `chessnut.rs`. It also notes that the command characteristic
   accepts writes with response only, and that position packets repeat about every 200 ms.
+- [rustylink-chess](https://crates.io/crates/rustylink-chess), a Rust library whose author
+  tested it on a Chessnut Go over USB: same start command, piece codes, square order, LED
+  command and battery reply. This is the only source checked against the Go itself.

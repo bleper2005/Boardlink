@@ -23,3 +23,7 @@ tauri-plugin-blec = "0.20.0"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 serialport = { version = "4", default-features = false }
+
+# Chessnut boards also speak their protocol over the USB cable (HID).
+[target.'cfg(windows)'.dependencies]
+hidapi = "2"

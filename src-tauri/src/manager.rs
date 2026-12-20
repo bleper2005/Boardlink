@@ -64,7 +64,19 @@ struct Inner {
     generation: u64,
     #[cfg(desktop)]
     serial: Option<Arc<Mutex<Box<dyn serialport::SerialPort>>>>,
+    #[cfg(windows)]
+    hid: Option<Arc<Mutex<hidapi::HidDevice>>>,
 }
+
+/// Chessnut's USB vendor id; the high byte of the product id tells the model.
+#[cfg(windows)]
+const CHESSNUT_VID: u16 = 0x2d80;
+#[cfg(windows)]
+fn is_chessnut_usb(d: &hidapi::DeviceInfo) -> bool {
+    d.vendor_id() == CHESSNUT_VID && (0x80..=0x86).contains(&(d.product_id() >> 8))
+}
+/// Address prefix that marks a scan result as a USB cable connection.
+pub const USB_PREFIX: &str = "usb:";
 
 #[derive(Clone)]
 pub struct Manager {
@@ -210,11 +222,32 @@ impl Manager {
                 return;
             }
         }
+        #[cfg(windows)]
+        {
+            let dev = self.lock().hid.clone();
+            if let Some(dev) = dev {
+                for o in outs.iter().filter(|o| o.ch.is_some()) {
+                    self.note(format!("tx {}", hex(&o.data)));
+                    let res = dev.lock().unwrap_or_else(|e| e.into_inner()).write(&o.data).map(|_| ());
+                    if let Err(e) = res {
+                        self.note(format!("usb write failed: {e}"));
+                    }
+                    // The board drops commands that follow each other too closely.
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+                return;
+            }
+        }
         let Ok(h) = tauri_plugin_blec::get_handler() else { return };
         let addr = self.lock().address.clone();
         let Some(addr) = addr else { return };
+        let mut first = true;
         for o in outs {
             if let Some(ch) = o.ch {
+                // Boards drop commands that follow each other too closely.
+                if !std::mem::take(&mut first) {
+                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                }
                 self.note(format!("tx {}", hex(&o.data)));
                 // Boards differ in which kind of write their command characteristic accepts.
                 if let Err(e) = h.send_data_to(&addr, ch, None, &o.data, WriteType::WithResponse).await {
@@ -227,7 +260,148 @@ impl Manager {
         }
     }
 
+    /// Boards plugged in with a USB cable.
+    fn usb_boards(&self) -> Vec<FoundBoard> {
+        #[cfg(windows)]
+        {
+            let Ok(api) = hidapi::HidApi::new() else { return vec![] };
+            let mut seen = std::collections::HashSet::new();
+            return api
+                .device_list()
+                .filter(|d| is_chessnut_usb(d))
+                .filter(|d| seen.insert((d.product_id(), d.serial_number().map(String::from))))
+                .map(|d| FoundBoard {
+                    address: format!("{USB_PREFIX}{:04x}", d.product_id()),
+                    name: format!("{} (USB cable)", d.product_string().filter(|s| !s.trim().is_empty()).unwrap_or("Chessnut board")),
+                    driver: Some("chessnut".into()),
+                    rssi: None,
+                })
+                .collect();
+        }
+        #[cfg(not(windows))]
+        vec![]
+    }
+
+    /// Bluetooth and USB together. A computer without Bluetooth still finds a cabled board.
     pub async fn scan(&self, millis: u64) -> Result<Vec<FoundBoard>, String> {
+        let mut found = self.usb_boards();
+        match self.scan_ble(millis).await {
+            Ok(ble) => found.extend(ble),
+            Err(e) if found.is_empty() => return Err(e),
+            Err(e) => self.note(format!("bluetooth scan failed: {e}")),
+        }
+        Ok(found)
+    }
+
+    #[cfg(windows)]
+    pub async fn connect_usb(&self, address: String, name: String) -> Result<(), String> {
+        self.disconnect().await;
+        let pid = u16::from_str_radix(address.trim_start_matches(USB_PREFIX), 16).map_err(|_| "bad USB address")?;
+        let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
+        // A board shows several HID interfaces; the right one is the one that opens and answers.
+        let mut opened = None;
+        let mut last_err = "The board is not plugged in".to_string();
+        for d in api.device_list().filter(|d| is_chessnut_usb(d) && d.product_id() == pid) {
+            match d.open_device(&api) {
+                Ok(dev) => {
+                    opened = Some(dev);
+                    break;
+                }
+                Err(e) => last_err = format!("Could not open the board over USB: {e}"),
+            }
+        }
+        let Some(dev) = opened else {
+            let mut g = self.lock();
+            g.snap = Snapshot { status: "none".into(), info: Some(format!("Could not connect: {last_err}")), ..Default::default() };
+            drop(g);
+            self.publish();
+            return Err(last_err);
+        };
+        let mut driver = drivers::make("chessnut").ok_or("unknown board type")?;
+        let init = driver.init();
+        let dev = Arc::new(Mutex::new(dev));
+        let generation = {
+            let mut g = self.lock();
+            g.generation += 1;
+            g.snap = Snapshot {
+                status: "connected".into(),
+                kind: "usb".into(),
+                driver: Some("chessnut".into()),
+                name: Some(name.clone()),
+                caps: Some(driver.caps()),
+                ..Default::default()
+            };
+            g.driver = Some(driver);
+            g.hid = Some(dev.clone());
+            g.address = Some(address);
+            g.generation
+        };
+        self.note(format!("connect {name} over USB"));
+        let me = self.clone();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 64];
+            let mut failures = 0;
+            loop {
+                if me.lock().generation != generation {
+                    return;
+                }
+                let read = dev.lock().unwrap_or_else(|e| e.into_inner()).read_timeout(&mut buf, 100);
+                match read {
+                    Ok(0) => {}
+                    Ok(n) => {
+                        failures = 0;
+                        let data = &buf[..n];
+                        // Over USB everything arrives on one pipe; the first byte tells what it is.
+                        let ch = if data[0] == 0x01 { drivers::chessnut::BOARD_NOTIFY } else { drivers::chessnut::RESPONSE };
+                        let events = {
+                            let mut g = me.lock();
+                            if g.generation != generation {
+                                return;
+                            }
+                            let key = data[..n.min(34)].to_vec();
+                            if g.last_rx.as_ref() != Some(&key) {
+                                g.last_rx = Some(key);
+                                if g.log.len() >= 80 {
+                                    g.log.pop_front();
+                                }
+                                let t = g.started.elapsed().as_millis();
+                                g.log.push_back(format!("{:>7}.{:03} rx {}", t / 1000, t % 1000, hex(data)));
+                            }
+                            g.driver.as_mut().map(|d| d.on_data(Some(ch), data)).unwrap_or_default()
+                        };
+                        me.apply(events);
+                    }
+                    Err(e) => {
+                        failures += 1;
+                        if failures < 5 {
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                            continue;
+                        }
+                        let mut g = me.lock();
+                        if g.generation == generation {
+                            g.generation += 1;
+                            g.hid = None;
+                            g.driver = None;
+                            g.address = None;
+                            g.position = None;
+                            g.snap = Snapshot { status: "none".into(), info: Some(format!("Board disconnected: {e}")), ..Default::default() };
+                            drop(g);
+                            me.publish();
+                        }
+                        return;
+                    }
+                }
+                // Let a waiting write take the device.
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        });
+        self.send(init).await;
+        self.publish();
+        self.watch_first_position();
+        Ok(())
+    }
+
+    async fn scan_ble(&self, millis: u64) -> Result<Vec<FoundBoard>, String> {
         if !tauri_plugin_blec::check_permissions(true).await.map_err(|e| e.to_string())? {
             return Err("Bluetooth permission was not granted".into());
         }
@@ -484,6 +658,10 @@ impl Manager {
             {
                 g.serial = None;
             }
+            #[cfg(windows)]
+            {
+                g.hid = None;
+            }
             g.driver = None;
             g.address = None;
             g.position = Some(Position::start());
@@ -524,12 +702,16 @@ impl Manager {
             {
                 g.serial = None;
             }
+            #[cfg(windows)]
+            {
+                g.hid = None;
+            }
             g.driver = None;
             g.position = None;
             g.snap = Snapshot { status: "none".into(), ..Default::default() };
             a
         };
-        if let Some(a) = addr {
+        if let Some(a) = addr.filter(|a| !a.starts_with(USB_PREFIX)) {
             if let Ok(h) = tauri_plugin_blec::get_handler() {
                 let _ = h.disconnect_device(&a).await;
             }

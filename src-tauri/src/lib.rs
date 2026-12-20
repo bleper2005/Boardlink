@@ -15,6 +15,10 @@ async fn scan_boards(m: State<'_, Manager>, millis: Option<u64>) -> Result<Vec<F
 
 #[tauri::command]
 async fn connect_board(m: State<'_, Manager>, address: String, name: String, driver: String) -> Result<(), String> {
+    #[cfg(windows)]
+    if address.starts_with(manager::USB_PREFIX) {
+        return m.connect_usb(address, name).await;
+    }
     m.connect_ble(address, name, driver).await
 }
 
