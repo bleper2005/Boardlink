@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-virtual"
+description = "Enables the connect_virtual command without any pre-configured scope."
+commands.allow = ["connect_virtual"]
+
+[[permission]]
+identifier = "deny-connect-virtual"
+description = "Denies the connect_virtual command without any pre-configured scope."
+commands.deny = ["connect_virtual"]

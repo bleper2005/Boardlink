@@ -1,0 +1,26 @@
+{
+  "name": "boardlink",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:inject": "vite build --config vite.inject.config.ts",
+    "dev": "npm run build:inject && vite",
+    "build": "npm run build:inject && tsc --noEmit && vite build",
+    "test": "vitest run",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "chess.js": "^1.4.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "typescript": "^5.6",
+    "vite": "^6",
+    "vitest": "^3"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
+  }
+}

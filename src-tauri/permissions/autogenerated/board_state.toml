@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-board-state"
+description = "Enables the board_state command without any pre-configured scope."
+commands.allow = ["board_state"]
+
+[[permission]]
+identifier = "deny-board-state"
+description = "Denies the board_state command without any pre-configured scope."
+commands.deny = ["board_state"]

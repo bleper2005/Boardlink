@@ -1,0 +1,12 @@
+Boardlink connects electronic chessboards over Bluetooth so you can play with real pieces.
+
+* Chess.com in a full web view: your board plays your moves and its lights show the opponent's
+* Lichess through the official Board API: pairing, AI games, friend challenges
+* Stockfish on the device, offline
+* Record over-the-board games and copy the PGN
+* A virtual board for trying the app without hardware
+
+Supported boards: Chessnut Air, Air+, Pro and Go. Millennium ChessLink boards are experimental.
+More boards are planned.
+
+Boardlink only relays the moves you make on your board. It never gives engine help in online games.

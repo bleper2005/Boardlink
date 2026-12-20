@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-scan-boards"
+description = "Enables the scan_boards command without any pre-configured scope."
+commands.allow = ["scan_boards"]
+
+[[permission]]
+identifier = "deny-scan-boards"
+description = "Denies the scan_boards command without any pre-configured scope."
+commands.deny = ["scan_boards"]

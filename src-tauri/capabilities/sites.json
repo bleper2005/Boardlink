@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "sites",
+  "description": "Chess-site bridge: supported sites may read the board, set LEDs and return to the app",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://*.chess.com", "https://chess.com"]
+  },
+  "permissions": ["allow-board-state", "allow-set-leds", "allow-go-home"]
+}

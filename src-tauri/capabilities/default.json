@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "App pages",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "blec:default",
+    "allow-scan-boards",
+    "allow-connect-board",
+    "allow-serial-ports",
+    "allow-connect-serial",
+    "allow-connect-virtual",
+    "allow-virtual-set",
+    "allow-disconnect-board",
+    "allow-board-state",
+    "allow-set-leds",
+    "allow-list-drivers",
+    "allow-open-site",
+    "allow-go-home"
+  ]
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-leds"
+description = "Enables the set_leds command without any pre-configured scope."
+commands.allow = ["set_leds"]
+
+[[permission]]
+identifier = "deny-set-leds"
+description = "Denies the set_leds command without any pre-configured scope."
+commands.deny = ["set_leds"]

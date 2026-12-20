@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-serial"
+description = "Enables the connect_serial command without any pre-configured scope."
+commands.allow = ["connect_serial"]
+
+[[permission]]
+identifier = "deny-connect-serial"
+description = "Denies the connect_serial command without any pre-configured scope."
+commands.deny = ["connect_serial"]
