@@ -18,10 +18,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "nsis",
-      "msi"
-    ],
+    "targets": "all",
     "category": "BoardGame",
     "shortDescription": "Play on chess sites with your electronic chessboard",
     "longDescription": "Open-source companion app for electronic chessboards (Chessnut, Millennium and more). Play chess.com, Lichess and a built-in engine on a real board.",
@@ -41,6 +38,22 @@
     },
     "android": {
       "minSdkVersion": 26
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/lib/udev/rules.d/70-boardlink.rules": "linux/70-boardlink.rules"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/lib/udev/rules.d/70-boardlink.rules": "linux/70-boardlink.rules"
+        }
+      }
     }
   }
 }

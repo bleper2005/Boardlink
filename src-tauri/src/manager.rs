@@ -64,14 +64,14 @@ struct Inner {
     generation: u64,
     #[cfg(desktop)]
     serial: Option<Arc<Mutex<Box<dyn serialport::SerialPort>>>>,
-    #[cfg(windows)]
+    #[cfg(desktop)]
     hid: Option<Arc<Mutex<hidapi::HidDevice>>>,
 }
 
 /// Chessnut's USB vendor id; the high byte of the product id tells the model.
-#[cfg(windows)]
+#[cfg(desktop)]
 const CHESSNUT_VID: u16 = 0x2d80;
-#[cfg(windows)]
+#[cfg(desktop)]
 fn is_chessnut_usb(d: &hidapi::DeviceInfo) -> bool {
     d.vendor_id() == CHESSNUT_VID && (0x80..=0x86).contains(&(d.product_id() >> 8))
 }
@@ -222,7 +222,7 @@ impl Manager {
                 return;
             }
         }
-        #[cfg(windows)]
+        #[cfg(desktop)]
         {
             let dev = self.lock().hid.clone();
             if let Some(dev) = dev {
@@ -262,7 +262,7 @@ impl Manager {
 
     /// Boards plugged in with a USB cable.
     fn usb_boards(&self) -> Vec<FoundBoard> {
-        #[cfg(windows)]
+        #[cfg(desktop)]
         {
             let Ok(api) = hidapi::HidApi::new() else { return vec![] };
             let mut seen = std::collections::HashSet::new();
@@ -278,7 +278,7 @@ impl Manager {
                 })
                 .collect();
         }
-        #[cfg(not(windows))]
+        #[cfg(not(desktop))]
         vec![]
     }
 
@@ -293,7 +293,7 @@ impl Manager {
         Ok(found)
     }
 
-    #[cfg(windows)]
+    #[cfg(desktop)]
     pub async fn connect_usb(&self, address: String, name: String) -> Result<(), String> {
         self.disconnect().await;
         let pid = u16::from_str_radix(address.trim_start_matches(USB_PREFIX), 16).map_err(|_| "bad USB address")?;
@@ -306,6 +306,11 @@ impl Manager {
                 Ok(dev) => {
                     opened = Some(dev);
                     break;
+                }
+                Err(e) if cfg!(target_os = "linux") => {
+                    last_err = format!(
+                        "Could not open the board over USB: {e}. Linux needs a permission rule for the board; see \"Linux\" in the Boardlink README"
+                    )
                 }
                 Err(e) => last_err = format!("Could not open the board over USB: {e}"),
             }
@@ -596,7 +601,13 @@ impl Manager {
         let opened = serialport::new(&port, driver.baud())
             .timeout(std::time::Duration::from_millis(200))
             .open()
-            .map_err(|e| format!("Could not open {port}: {e}"))?;
+            .map_err(|e| {
+                if cfg!(target_os = "linux") && e.to_string().to_lowercase().contains("permission") {
+                    format!("Could not open {port}: {e}. Add yourself to the dialout group (sudo usermod -aG dialout $USER), then log out and back in")
+                } else {
+                    format!("Could not open {port}: {e}")
+                }
+            })?;
         let mut reader = opened.try_clone().map_err(|e| e.to_string())?;
         let init = driver.init();
         let generation = {
@@ -658,7 +669,7 @@ impl Manager {
             {
                 g.serial = None;
             }
-            #[cfg(windows)]
+            #[cfg(desktop)]
             {
                 g.hid = None;
             }
@@ -702,7 +713,7 @@ impl Manager {
             {
                 g.serial = None;
             }
-            #[cfg(windows)]
+            #[cfg(desktop)]
             {
                 g.hid = None;
             }

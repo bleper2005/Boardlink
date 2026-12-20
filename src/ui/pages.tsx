@@ -308,7 +308,7 @@ export function BoardPage() {
   const other = link.scan.found.filter((f) => !f.driver);
   return (
     <div class="page">
-      <PageHead title="Board" sub="Turn your board on and close the manufacturer's app. A board talks to one app at a time. On Windows, a Chessnut board can also be plugged in with its USB cable." />
+      <PageHead title="Board" sub="Turn your board on and close the manufacturer's app. A board talks to one app at a time. On a computer, a Chessnut board can also be plugged in with its USB cable." />
       <div class="block">
         <div class="row">
           <button class="btn primary big" disabled={link.scan.busy} onClick={scan}>{link.scan.busy ? "Scanning…" : "Scan for boards"}</button>
