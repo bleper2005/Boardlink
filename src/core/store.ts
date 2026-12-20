@@ -167,9 +167,47 @@ export function toast(message: string): void {
 }
 
 export function go(page: Page): void {
+  if (page !== "play" && ui.page === "play") enterLayer();
   ui.page = page;
+  leaveLayer();
   refresh();
 }
+
+// The system back button (Android) and the browser's back go through history. The app
+// keeps one extra history entry while something can be backed out of, so "back" returns
+// to the Play page or asks about leaving a game instead of closing the app.
+let layered = false;
+export function enterLayer(): void {
+  if (layered) return;
+  layered = true;
+  try {
+    history.pushState({ boardlink: 1 }, "");
+  } catch {
+    /* history unavailable: back simply does the platform default */
+  }
+}
+/** Drops the extra entry once there is nothing left to back out of. */
+export function leaveLayer(): void {
+  if (!layered || ui.page !== "play" || backHandler.fn) return;
+  layered = false;
+  skipPop = true;
+  history.back();
+}
+let skipPop = false;
+/** Set by the game screen: returns true when it handled "back" itself. */
+export const backHandler: { fn: (() => boolean) | null } = { fn: null };
+window.addEventListener("popstate", () => {
+  if (skipPop) {
+    skipPop = false;
+    return;
+  }
+  layered = false;
+  if (backHandler.fn?.()) return;
+  if (ui.page !== "play") {
+    ui.page = "play";
+    refresh();
+  }
+});
 
 export async function copy(text: string, done: string): Promise<void> {
   try {

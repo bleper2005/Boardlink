@@ -123,6 +123,21 @@ export function inTransit(chess: Chess, physical: string): boolean {
   return false;
 }
 
+/**
+ * True when `move` is a rook move that is also the rook's half of a legal castle.
+ * A player who castles by moving the rook first passes through this position, so it
+ * deserves a longer wait before it is taken as the move.
+ */
+export function couldBeCastling(chess: Chess, move: Move): boolean {
+  if (move.piece !== "r") return false;
+  const rank = move.color === "w" ? "1" : "8";
+  return (chess.moves({ verbose: true }) as Move[]).some(
+    (m) =>
+      (m.flags.includes("k") && move.from === "h" + rank && move.to === "f" + rank) ||
+      (m.flags.includes("q") && move.from === "a" + rank && move.to === "d" + rank),
+  );
+}
+
 export type SyncResult =
   | { kind: "synced" }
   | { kind: "move"; move: Move }

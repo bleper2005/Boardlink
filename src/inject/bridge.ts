@@ -2,7 +2,7 @@
 // It only relays the player's own moves from the physical board and shows the
 // opponent's moves on the board's lights. It never suggests or computes moves.
 import { Chess } from "chess.js";
-import { LiftTracker, syncStep } from "../sync";
+import { LiftTracker, couldBeCastling, syncStep } from "../sync";
 
 interface BoardState {
   status: string;
@@ -132,7 +132,7 @@ function adapterFor(host: string): SiteAdapter | null {
       if (key !== pendingKey) {
         pendingKey = key;
         pendingSince = Date.now();
-      } else if (Date.now() - pendingSince >= (board.moveDelayMs ?? 500) && !(sent.key === key && Date.now() - sent.at < 4000)) {
+      } else if (Date.now() - pendingSince >= Math.max(board.moveDelayMs ?? 500, couldBeCastling(chess, r.move) ? 2500 : 0) && !(sent.key === key && Date.now() - sent.at < 4000)) {
         sent = { key, at: Date.now() };
         try {
           adapter!.move(r.move.from, r.move.to, r.move.promotion);

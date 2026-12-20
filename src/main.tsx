@@ -14,4 +14,5 @@ void initLichess();
 // A handle for the automated interface test (tools/uitest.mjs) and for debugging.
 import { link } from "./core/link";
 import { game } from "./core/session";
-(window as any).boardlink = { game, link };
+import { startComputerGame } from "./modes/local";
+(window as any).boardlink = { game, link, startComputerGame };

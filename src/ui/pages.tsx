@@ -1,7 +1,8 @@
 // Puzzles, Analysis, Games, Board and Settings pages.
 import { Chess } from "chess.js";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as api from "../api";
+import { ENGINES, Engine } from "../engine";
 import { placementOf } from "../sync";
 import { clickVirtual, connect, connectSerial, connected, disconnect, link, loadDrivers, scan, testLights, virtualRemove } from "../core/link";
 import { copy, deleteGame, exportText, importPgn, library, refresh, saveSettings, settings, toast, type SavedGame } from "../core/store";
@@ -11,7 +12,6 @@ import { puzzleStats, startPuzzle } from "../modes/puzzle";
 import { Board } from "./Board";
 import { Field, PageHead, Seg, Toggle } from "./shared";
 
-const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
 export function PuzzlesPage() {
   return (
@@ -82,7 +82,35 @@ function Replay({ g, onClose }: { g: SavedGame; onClose: () => void }) {
   }
   const moves = chess.history({ verbose: true });
   const at = Math.min(ply, moves.length);
-  const placement = at === 0 ? START : placementOf(moves[at - 1].after);
+  const fen = at === 0 ? (moves[0]?.before ?? chess.fen()) : moves[at - 1].after;
+  const placement = placementOf(fen);
+  const blackFirst = moves[0]?.color === "b";
+  const [review, setReview] = useState(false);
+  const [info, setInfo] = useState<{ fen: string; score: string; line: string; depth: number } | null>(null);
+  const engineRef = useRef<Engine | null>(null);
+  useEffect(() => {
+    if (!review) {
+      engineRef.current?.dispose();
+      engineRef.current = null;
+      return;
+    }
+    const pos = new Chess(fen);
+    if (pos.isGameOver()) return setInfo({ fen, score: pos.isCheckmate() ? "Checkmate" : "Draw", line: "", depth: 0 });
+    engineRef.current ??= new Engine(ENGINES[0]);
+    void engineRef.current.analyse(fen, (i) => {
+      const c = new Chess(fen);
+      const san: string[] = [];
+      for (const u of i.pv.slice(0, 6)) {
+        try {
+          san.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san);
+        } catch {
+          break;
+        }
+      }
+      setInfo({ fen, score: i.score, line: san.join(" "), depth: i.depth });
+    });
+  }, [fen, review]);
+  useEffect(() => () => engineRef.current?.dispose(), []);
   const last = at > 0 ? ([moves[at - 1].from, moves[at - 1].to] as [string, string]) : null;
 
   useEffect(() => {
@@ -108,14 +136,35 @@ function Replay({ g, onClose }: { g: SavedGame; onClose: () => void }) {
           <button class="btn" onClick={() => setPly(Math.min(at + 1, moves.length))}>Forward</button>
           <button class="btn" onClick={() => setPly(moves.length)}>End</button>
         </div>
+        <div class="row">
+          <Toggle label="Engine evaluation" checked={review} onChange={setReview} />
+        </div>
+        {review && (
+          <p class="eval-line">
+            {info && info.fen === fen ? (
+              <>
+                <b>{info.score}</b>
+                {info.depth > 0 && <span class="quiet"> depth {info.depth}</span>}
+                {info.line && <span> · best: {info.line}</span>}
+              </>
+            ) : (
+              <span class="quiet">Thinking…</span>
+            )}
+          </p>
+        )}
         <ol class="moves tall">
-          {Array.from({ length: Math.ceil(moves.length / 2) }, (_, i) => (
-            <li key={i}>
-              <span class="no">{i + 1}</span>
-              <span class={`pick ${at === i * 2 + 1 ? "cur" : ""}`} onClick={() => setPly(i * 2 + 1)}>{moves[i * 2].san}</span>
-              <span class={`pick ${at === i * 2 + 2 ? "cur" : ""}`} onClick={() => setPly(i * 2 + 2)}>{moves[i * 2 + 1]?.san ?? ""}</span>
-            </li>
-          ))}
+          {Array.from({ length: Math.ceil((moves.length + (blackFirst ? 1 : 0)) / 2) }, (_, i) => {
+            // With Black to move first, White's first cell stays empty.
+            const w = i * 2 - (blackFirst ? 1 : 0);
+            const b = w + 1;
+            return (
+              <li key={i}>
+                <span class="no">{i + 1}</span>
+                {w < 0 ? <span>…</span> : <span class={`pick ${at === w + 1 ? "cur" : ""}`} onClick={() => setPly(w + 1)}>{moves[w].san}</span>}
+                <span class={`pick ${at === b + 1 ? "cur" : ""}`} onClick={() => moves[b] && setPly(b + 1)}>{moves[b]?.san ?? ""}</span>
+              </li>
+            );
+          })}
         </ol>
         <div class="actions">
           <button class="btn" onClick={() => copy(g.pgn, "PGN copied")}>Copy PGN</button>

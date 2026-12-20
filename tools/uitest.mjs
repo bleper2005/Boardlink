@@ -67,7 +67,7 @@ const until = async (fn, ms = 12000) => {
   }
   return null;
 };
-const virtualBoard = async () => { await click("Board"); await wait(200); await click("Use virtual board"); await wait(300); await click("Play"); await wait(200); };
+const virtualBoard = async () => { await click("Board"); await wait(200); if (await has("Use virtual board")) await click("Use virtual board"); await wait(300); await click("Play"); await wait(200); };
 
 await page.goto(url, { waitUntil: "networkidle0" });
 await page.evaluate(() => localStorage.clear());
@@ -170,6 +170,47 @@ if (wrong) {
 } else console.log("SKIP  wrong puzzle move (the first legal move tried was the solution)");
 await click("Hint"); await wait(200);
 check("hint names a square", (await state()).note.startsWith("Hint"));
+
+await page.evaluate(() => document.querySelector(".icon-btn").click()); await wait(300);
+
+// ---- the back button ----
+const onPage = () => page.evaluate(() => document.querySelector(".nav-item.on")?.textContent.trim() ?? "(game)");
+await click("Play"); await wait(200);
+await click("Settings"); await wait(200);
+await page.goBack(); await wait(300);
+check("back returns to the Play page", (await onPage()) === "Play", await onPage());
+await virtualBoard();
+await click("Start game"); await wait(400);
+await click("Start position"); await wait(300);
+await vmove("e2", "e4");
+await until(async () => (await state()).moves.length >= 2);
+await page.goBack(); await wait(300);
+check("back asks before leaving a running game", await page.evaluate(() => !!window.boardlink.game.session && document.body.textContent.includes("Leave this game?")));
+await page.evaluate(() => [...document.querySelectorAll(".notice button")].find((b) => b.textContent.trim() === "Leave")?.click());
+await wait(400);
+check("leaving ends the session", (await state()) === null && (await onPage()) === "Play");
+
+// ---- replay with evaluation ----
+await click("Games"); await wait(300);
+await page.evaluate(() => document.querySelector(".list-row").click()); await wait(300);
+await click("End"); await wait(100);
+await page.evaluate(() => document.querySelector(".toggle input").click());
+const evalText = await until(() => page.evaluate(() => { const t = document.querySelector(".eval-line")?.textContent ?? ""; return /[+-]?\d+\.\d|#/.test(t) ? t : null; }), 15000);
+check("a saved game can be reviewed with the engine", !!evalText, String(evalText).slice(0, 60));
+await click("Back to list"); await wait(200);
+
+// ---- choosing the promotion piece when playing on screen ----
+await click("Board"); await wait(200); await click("Disconnect"); await wait(300);
+await page.evaluate(() => window.boardlink.startComputerGame("7k/4P3/8/8/8/8/8/K7 w - - 0 1")); await wait(400);
+const tap = (n) => page.evaluate((n) => {
+  const board = document.querySelector(".stage .board");
+  board.children[(8 - Number(n[1])) * 8 + "abcdefgh".indexOf(n[0])].click();
+}, n);
+await tap("e7"); await wait(150); await tap("e8"); await wait(250);
+check("a pawn reaching the last rank asks for a piece", await has("Knight"));
+await click("Knight");
+st = await until(async () => { const x = await state(); return x.moves.length >= 1 ? x : null; });
+check("the chosen piece is used", st?.moves[0]?.startsWith("e8=N"), JSON.stringify(st?.moves));
 
 check("no errors in the page", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();

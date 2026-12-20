@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { diffSquares, findMove, placementOf, syncStep } from "./sync";
+import { couldBeCastling, diffSquares, findMove, placementOf, syncStep } from "./sync";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
@@ -104,5 +104,17 @@ describe("sync", () => {
       const r = syncStep(c, lifted, true, undefined, new Set(["e4", "d5"]));
       expect(r.kind === "move" && r.move.san).toBe("exd5");
     });
+  });
+
+  it("knows a rook move that may be half a castle", () => {
+    const c = new Chess("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1");
+    const mv = (san: string) => c.moves({ verbose: true }).find((m) => m.san === san)!;
+    expect(couldBeCastling(c, mv("Rf1"))).toBe(true);
+    expect(couldBeCastling(c, mv("Rd1"))).toBe(true);
+    expect(couldBeCastling(c, mv("Rg1"))).toBe(false);
+    expect(couldBeCastling(c, mv("Kf1"))).toBe(false);
+    // no castling rights: an ordinary rook move
+    const d = new Chess("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w - - 0 1");
+    expect(couldBeCastling(d, d.moves({ verbose: true }).find((m) => m.san === "Rf1")!)).toBe(false);
   });
 });

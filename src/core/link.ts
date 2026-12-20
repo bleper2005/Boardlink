@@ -3,7 +3,7 @@
 import type { Move } from "chess.js";
 import * as api from "../api";
 import type { BoardState, DriverInfo, FoundBoard } from "../api";
-import { LiftTracker, diffSquares, expand, placementOf, sqName, syncStep } from "../sync";
+import { LiftTracker, couldBeCastling, diffSquares, expand, placementOf, sqName, syncStep } from "../sync";
 import { game, onSessionChange } from "./session";
 import { hooks, refresh, saveSettings, settings } from "./store";
 
@@ -28,6 +28,8 @@ export const link: {
   selected: string | null;
   /** Square picked on the virtual board. */
   vSelected: string | null;
+  /** A pawn move made on screen that still needs its promotion piece. */
+  promotion: { from: string; to: string } | null;
 } = {
   board: { status: "none", kind: "", driver: null, name: null, caps: null, placement: null, battery: null, charging: null, info: null, leds: [] },
   mismatch: [],
@@ -37,6 +39,7 @@ export const link: {
   scan: { busy: false, found: [], error: "" },
   selected: null,
   vSelected: null,
+  promotion: null,
 };
 
 export const connected = (): boolean => link.board.status === "connected";
@@ -70,6 +73,7 @@ onSessionChange.push(() => {
   syncedFen = "";
   transit = null;
   link.selected = null;
+  link.promotion = null;
 });
 
 function describe(squares: string[], last: Move | undefined): { title: string; detail: string } {
@@ -142,7 +146,9 @@ function resync(): void {
             refresh();
           }
         } else s.takeback?.();
-      }, r.kind === "move" ? settings.moveDelay : Math.max(900, settings.moveDelay * 2));
+      }, r.kind === "takeback" ? Math.max(900, settings.moveDelay * 2)
+        : couldBeCastling(s.chess, r.move) ? Math.max(2500, settings.moveDelay) // room to bring the king over
+        : settings.moveDelay);
       pending = { key, timer };
     }
     lights([]);
@@ -174,17 +180,33 @@ export function clickSquare(sq: string): void {
   const s = game.session;
   if (!s || s.over || connected()) return;
   if (!(s.userColor === "both" || s.chess.turn() === s.userColor)) return;
+  link.promotion = null;
   if (link.selected) {
     const from = link.selected;
     link.selected = null;
     const mv = (s.chess.moves({ verbose: true }) as Move[]).find(
       (m) => m.from === from && m.to === sq && (!m.promotion || m.promotion === "q"),
     );
+    if (mv?.promotion) {
+      link.promotion = { from, to: sq };
+      return refresh();
+    }
     if (mv) return s.onUserMove(mv);
   }
   const p = s.chess.get(sq as never);
   link.selected = p && p.color === s.chess.turn() ? sq : null;
   refresh();
+}
+
+/** Finishes a pawn move made on screen with the chosen piece. */
+export function promote(piece: "q" | "r" | "b" | "n"): void {
+  const s = game.session;
+  const p = link.promotion;
+  link.promotion = null;
+  if (!s || !p || s.over) return refresh();
+  const mv = (s.chess.moves({ verbose: true }) as Move[]).find((m) => m.from === p.from && m.to === p.to && m.promotion === piece);
+  if (mv) s.onUserMove(mv);
+  else refresh();
 }
 
 // ---------- virtual board ----------

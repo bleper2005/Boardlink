@@ -2,10 +2,10 @@
 // one large instruction, the clocks, and the position.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { placementOf } from "../sync";
-import { clickSquare, clickVirtual, connected, link, virtualMatch, virtualRemove } from "../core/link";
+import { clickSquare, clickVirtual, connected, link, promote, virtualMatch, virtualRemove } from "../core/link";
 import * as api from "../api";
 import { lastMove, pgnOf, setSession, type Clock, type Color, type Session } from "../core/session";
-import { copy, refresh } from "../core/store";
+import { backHandler, copy, enterLayer, leaveLayer, refresh } from "../core/store";
 import { Board } from "./Board";
 import { Icon } from "./Icon";
 import { BoardChip } from "./shared";
@@ -75,6 +75,22 @@ export function GameScreen({ s }: { s: Session }) {
     setSession(null);
   };
 
+  // "Back" asks before leaving a running game, exactly like the arrow in the corner.
+  useEffect(() => {
+    enterLayer();
+    backHandler.fn = () => {
+      if (needsConfirm) {
+        enterLayer();
+        setConfirm("leave");
+      } else leave();
+      return true;
+    };
+    return () => {
+      backHandler.fn = null;
+    };
+  });
+  useEffect(() => () => leaveLayer(), []);
+
   return (
     <div class="game">
       <header class="gamebar">
@@ -105,6 +121,17 @@ export function GameScreen({ s }: { s: Session }) {
             {ins.detail && <div class="ins-detail">{ins.detail}</div>}
             {s.over && s.note && <div class="ins-detail">{s.note}</div>}
           </div>
+
+          {link.promotion && (
+            <div class="notice">
+              Promote to
+              <span class="row">
+                {([["q", "Queen"], ["r", "Rook"], ["b", "Bishop"], ["n", "Knight"]] as const).map(([p, label]) => (
+                  <button key={p} class="btn small" onClick={() => promote(p)}>{label}</button>
+                ))}
+              </span>
+            </div>
+          )}
 
           {s.drawOffer && !s.over && (
             <div class="notice">
