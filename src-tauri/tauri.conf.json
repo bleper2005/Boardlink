@@ -34,7 +34,10 @@
       "icons/icon.ico"
     ],
     "iOS": {
-      "minimumSystemVersion": "14.0"
+      "minimumSystemVersion": "14.0",
+      "frameworks": [
+        "CoreBluetooth"
+      ]
     },
     "android": {
       "minSdkVersion": 26
