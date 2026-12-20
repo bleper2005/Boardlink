@@ -2,6 +2,7 @@
 
 pub mod certabo;
 pub mod chessnut;
+pub mod chessup;
 pub mod dgt;
 pub mod millennium;
 pub mod pegasus;
@@ -24,6 +25,7 @@ pub const DRIVERS: &[DriverInfo] = &[
     DriverInfo { id: "chessnut-move", name: "Chessnut Move", transport: "ble", experimental: true },
     DriverInfo { id: "pegasus", name: "DGT Pegasus", transport: "ble", experimental: true },
     DriverInfo { id: "squareoff", name: "Square Off Pro", transport: "ble", experimental: true },
+    DriverInfo { id: "chessup", name: "ChessUp / ChessUp 2", transport: "ble", experimental: true },
     DriverInfo { id: "dgt", name: "DGT e-Board (USB / Bluetooth serial)", transport: "serial", experimental: true },
     DriverInfo { id: "certabo", name: "Certabo", transport: "serial", experimental: true },
     DriverInfo { id: "millennium", name: "Millennium (ChessLink: eONE, Exclusive, Supreme, King Performance)", transport: "ble", experimental: true },
@@ -39,6 +41,8 @@ pub fn ble_driver_for_name(name: &str) -> Option<&'static str> {
         Some("millennium")
     } else if pegasus::matches_name(name) {
         Some("pegasus")
+    } else if chessup::matches_name(name) {
+        Some("chessup")
     } else if squareoff::matches_name(name) {
         Some("squareoff")
     } else {
@@ -52,6 +56,7 @@ pub fn make(id: &str) -> Option<Box<dyn Driver>> {
         "chessnut-move" => Some(Box::new(chessnut::Chessnut::moving())),
         "pegasus" => Some(Box::new(pegasus::Pegasus::default())),
         "squareoff" => Some(Box::new(squareoff::SquareOff::default())),
+        "chessup" => Some(Box::new(chessup::ChessUp::default())),
         "dgt" => Some(Box::new(dgt::Dgt::default())),
         "certabo" => Some(Box::new(certabo::Certabo::default())),
         "millennium" => Some(Box::new(millennium::Millennium::default())),
@@ -99,8 +104,8 @@ mod tests {
                 let mut data: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
                 // Half the time, start with bytes real packets start with.
                 if round % 2 == 0 && !data.is_empty() {
-                    const HEADS: [u8; 12] = [0x01, 0x24, 0x2A, 0x41, 0x86, 0x8E, 0xA0, 0x93, b's', b'#', b':', b'0'];
-                    data[0] = HEADS[(rng.next() % 12) as usize];
+                    const HEADS: [u8; 16] = [0x01, 0x24, 0x2A, 0x41, 0x86, 0x8E, 0xA0, 0x93, b's', b'#', b':', b'0', 0xFD, 0x67, 0xA3, 0xB2];
+                    data[0] = HEADS[(rng.next() % 16) as usize];
                 }
                 let ch = channels[(rng.next() % channels.len() as u64) as usize];
                 let _ = d.on_data(ch, &data);
@@ -119,6 +124,7 @@ mod tests {
         assert_eq!(ble_driver_for_name("Chessnut Go"), Some("chessnut"));
         assert_eq!(ble_driver_for_name("Chessnut Air+"), Some("chessnut"));
         assert_eq!(ble_driver_for_name("Chessnut Move"), Some("chessnut-move"));
+        assert_eq!(ble_driver_for_name("ChessUp 2"), Some("chessup"));
         assert_eq!(ble_driver_for_name("Someone's headphones"), None);
         for id in DRIVERS.iter().map(|d| d.id) {
             assert!(make(id).is_some(), "{id} is listed but cannot be created");

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+New
+- Linux: `.deb`, `.rpm` and AppImage for x86-64 and ARM64
+- macOS: one `.dmg` for Apple silicon and Intel
+- Chessnut boards on a USB cable now work on Linux and macOS too, not only Windows
+- ChessUp and ChessUp 2 boards (experimental)
+- Android: the APK now also runs on 32-bit ARM phones
+
 ## 1.0.0
 
 New

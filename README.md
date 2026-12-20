@@ -31,25 +31,52 @@ arrived at release time, so please report how it goes (Board page → Copy diagn
 
 | Board | Connection | State |
 | --- | --- | --- |
-| Chessnut Air, Air+, Pro, Go | Bluetooth LE, USB cable (Windows) | Matches three independent sources, one tested on a Go; not yet confirmed on hardware by the author |
+| Chessnut Air, Air+, Pro, Go | Bluetooth LE, USB cable (Windows, Linux, macOS) | Matches three independent sources, one tested on a Go; not yet confirmed on hardware by the author |
 | Chessnut Move | Bluetooth LE | Experimental (position, lights, battery; no piece movement) |
 | Millennium ChessLink (eONE, Exclusive, Supreme Tournament, King Performance) | Bluetooth LE | Experimental |
 | DGT Pegasus | Bluetooth LE | Experimental (no piece recognition) |
 | Square Off Pro | Bluetooth LE | Experimental (no piece recognition) |
+| ChessUp, ChessUp 2 | Bluetooth LE | Experimental (no piece recognition, board keeps its own lights) |
 | DGT e-Boards | USB / Bluetooth serial (desktop) | Experimental |
 | Certabo | USB serial (desktop) | Experimental |
-| Tabutronic, iChessOne, ChessUp, GoChess, Chessnut Evo | – | Planned, see [ROADMAP.md](ROADMAP.md) |
+| Tabutronic, iChessOne, GoChess, Chessnut Evo | – | Planned, see [ROADMAP.md](ROADMAP.md) |
 
 If you own a board, reports are the most useful contribution: see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Platforms
 
-Windows, Android and iOS from one codebase (Rust + [Tauri 2](https://tauri.app), TypeScript UI).
-Linux and macOS builds should work but are not packaged yet.
+Windows, Linux, macOS, Android and iOS from one codebase (Rust + [Tauri 2](https://tauri.app),
+TypeScript UI). Downloads are on the GitHub Releases page.
 
-Downloads are on the GitHub Releases page. The iOS build is an unsigned `.ipa` for sideloading
-(AltStore, SideStore, TrollStore or your own signing); it is not on the App Store.
+| System | File | Notes |
+| --- | --- | --- |
+| Windows 10/11 | `…_x64-setup.exe` or `.msi` | Not code-signed: SmartScreen asks once (More info → Run anyway) |
+| Linux | `.deb`, `.rpm` or `.AppImage` (x86-64 and ARM64) | See below |
+| macOS 10.15+ | `.dmg` (Apple silicon and Intel) | Not notarised: see below |
+| Android 8+ | `.apk` | |
+| iPhone / iPad | unsigned `.ipa` | Sideloading only (AltStore, SideStore, TrollStore or your own signing) |
+
+### Linux
+
+Bluetooth needs BlueZ running, which every desktop distribution has. The `.deb` and `.rpm`
+install a udev rule so a Chessnut board on its USB cable works without root. With the
+AppImage, add the rule yourself once:
+
+```sh
+echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="2d80", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-boardlink.rules
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+Serial boards (DGT, Certabo) need your user in the `dialout` group:
+`sudo usermod -aG dialout $USER`, then log out and back in.
+
+### macOS
+
+The app is not notarised by Apple. After copying it to Applications, the first start is
+refused; allow it under System Settings → Privacy & Security → "Open Anyway", or run
+`xattr -dr com.apple.quarantine /Applications/Boardlink.app`. macOS then asks once for
+Bluetooth access.
 
 ## Fair play
 

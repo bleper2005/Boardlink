@@ -1,0 +1,1 @@
+Linux and macOS versions. Chessnut over USB cable on every desktop. ChessUp boards (experimental). The APK now also runs on 32-bit ARM phones.
