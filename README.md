@@ -3,7 +3,11 @@
 Free, open-source companion app for electronic chessboards. Connect your board over
 Bluetooth and play on chess sites or against the built-in engine, moving real pieces.
 
-Status: early (0.1). The name is a working title.
+Status: 0.4. Chessnut boards are the main target; the protocol is cross-checked against two
+independent write-ups but the author's own board had not arrived when this was released, so
+please report how it goes.
+
+![Play screen](docs/screenshots/desktop/1-play.png)
 
 ## What it does
 
@@ -15,8 +19,9 @@ Status: early (0.1). The name is a working title.
 - **Play the computer** – Stockfish, Lozza or tomitankChess run on the device, offline, six
   strength levels each.
 - **Puzzles** – Lichess puzzles on your real board, with a rating that follows your results.
-- **Over the board** – record a two-player game and copy the PGN. Finished games are kept
-  in a list on the home screen.
+- **Analysis** – set up any position on the board, see the engine's evaluation, play it out.
+- **Over the board** – record a two-player game, with clocks if you like. Finished games are
+  kept in a library with replay, PGN import and export.
 - **Virtual board** – an on-screen stand-in for a real board, for trying the app and for
   developing without hardware.
 - Board lights guide you: squares that differ from the game position light up, so you always

@@ -1,4 +1,4 @@
-package io.github.boardlink
+package io.github.bleper2005.boardlink
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

@@ -357,7 +357,7 @@ export function SettingsPage() {
       <div class="block">
         <h3>About</h3>
         <p class="quiet">
-          Boardlink 0.3. Free software under the GPL-3.0 licence. It only relays the moves you make on your board and never
+          Boardlink 0.4. Free software under the GPL-3.0 licence. It only relays the moves you make on your board and never
           helps you during online games.
         </p>
       </div>
