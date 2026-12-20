@@ -10,6 +10,16 @@ import { Field, PageHead, Seg } from "./shared";
 const TIME_CONTROLS: [number, number][] = [[10, 0], [10, 5], [15, 10], [30, 0], [30, 20]];
 const AI_TIMES: [string, string][] = [["5,3", "5+3"], ["10,0", "10+0"], ["15,10", "15+10"], ["30,0", "30+0"]];
 
+const CLOCKS: [string, string][] = [["", "No clock"], ["5+3", "5+3"], ["10+0", "10+0"], ["15+10", "15+10"], ["30+0", "30+0"]];
+
+function ClockField() {
+  return (
+    <Field label="Clock">
+      <Seg value={settings.clock} options={CLOCKS} onChange={(v) => { settings.clock = v; saveSettings(); }} />
+    </Field>
+  );
+}
+
 function Lichess() {
   const [token, setToken] = useState("");
   const [aiLevel, setAiLevel] = useState(3);
@@ -146,6 +156,7 @@ export function PlayPage() {
           <Field label="You play">
             <Seg value={settings.color} options={[["w", "White"], ["b", "Black"], ["r", "Random"]]} onChange={(v) => { settings.color = v; saveSettings(); }} />
           </Field>
+          <ClockField />
           <button class="btn primary big" onClick={startComputerGame}>Start game</button>
         </div>
       </section>
@@ -160,6 +171,7 @@ export function PlayPage() {
             </div>
             <button class="btn primary" onClick={startOtbGame}>Start recording</button>
           </div>
+          <ClockField />
         </div>
       </section>
     </div>

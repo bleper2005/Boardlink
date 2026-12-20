@@ -21,7 +21,7 @@
 ## 0.3 – more play
 - [ ] More sites through bridge adapters (the adapter interface is in `src/inject/bridge.ts`)
 - [ ] FICS (free internet chess server) client
-- [ ] Clocks and time controls for engine and over-the-board games
+- [x] Clocks and time controls for engine and over-the-board games
 - [ ] Import games stored on the board (Chessnut offline games)
 - [ ] Analysis / position setup from the board, opening trainer, puzzles on the board
 - [ ] Game library with PGN export and share

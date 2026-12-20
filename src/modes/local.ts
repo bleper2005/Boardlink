@@ -6,6 +6,38 @@ import { game, lastMove, resultText, setSession, type Color, type Session } from
 import { announce, beep, speak } from "../core/sound";
 import { refresh, settings } from "../core/store";
 
+/** Runs a clock on a local game. Returns the function to call after every move. */
+function runClock(s: Session): { punch(): void; stop(): void } {
+  const [minutes, inc] = settings.clock.split("+").map(Number);
+  if (!minutes) return { punch() {}, stop() {} };
+  s.clock = { w: minutes * 60000, b: minutes * 60000, running: null, at: Date.now() };
+  const clock = s.clock;
+  const settle = () => {
+    if (clock.running) clock[clock.running] -= Date.now() - clock.at;
+    clock.at = Date.now();
+  };
+  const timer = window.setInterval(() => {
+    if (s.over) return void (clock.running && (settle(), (clock.running = null)));
+    if (!clock.running || clock[clock.running] - (Date.now() - clock.at) > 0) return;
+    settle();
+    clock[clock.running] = 0;
+    s.over = `${clock.running === "w" ? "White" : "Black"} ran out of time`;
+    clock.running = null;
+    beep(330, 300);
+    refresh();
+  }, 200);
+  return {
+    punch() {
+      settle();
+      const moved = s.chess.turn() === "w" ? "b" : "w";
+      if (clock.running) clock[moved] += (inc || 0) * 1000;
+      // Like on Lichess, the clocks start once both sides have moved.
+      clock.running = s.over || s.chess.history().length < 2 ? null : s.chess.turn();
+    },
+    stop: () => clearInterval(timer),
+  };
+}
+
 export function startComputerGame(): void {
   const color: Color = settings.color === "r" ? (Math.random() < 0.5 ? "w" : "b") : settings.color;
   const info = ENGINES.find((e) => e.id === settings.engine) ?? ENGINES[0];
@@ -27,6 +59,7 @@ export function startComputerGame(): void {
       chess.move(m);
       beep();
       s.over = resultText(chess);
+      clock.punch();
       refresh();
       void think();
     },
@@ -45,8 +78,12 @@ export function startComputerGame(): void {
       s.over = "You resigned";
       refresh();
     },
-    dispose: () => engine.dispose(),
+    dispose() {
+      engine.dispose();
+      clock.stop();
+    },
   };
+  const clock = runClock(s);
 
   async function think(): Promise<void> {
     if (s.over || chess.turn() === color) return;
@@ -60,6 +97,7 @@ export function startComputerGame(): void {
       announce(lastMove(chess));
     }
     s.over = resultText(chess);
+    clock.punch();
     refresh();
   }
 
@@ -83,6 +121,7 @@ export function startOtbGame(): void {
       beep();
       speak(m.san);
       s.over = resultText(chess);
+      clock.punch();
       refresh();
     },
     prevPlacement() {
@@ -94,7 +133,8 @@ export function startOtbGame(): void {
       s.over = null;
       refresh();
     },
-    dispose() {},
+    dispose: () => clock.stop(),
   };
+  const clock = runClock(s);
   setSession(s);
 }

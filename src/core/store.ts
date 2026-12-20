@@ -15,6 +15,8 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   boardTheme: "green" | "brown" | "slate";
   pieceSet: "cburnett" | "chessnut";
+  /** Clock for local games: "" for none, else "minutes+increment". */
+  clock: string;
 }
 
 export const settings: Settings = {
@@ -29,6 +31,7 @@ export const settings: Settings = {
   theme: "system",
   boardTheme: "green",
   pieceSet: "cburnett",
+  clock: "",
   ...JSON.parse(localStorage.getItem("settings") ?? "{}"),
 };
 
