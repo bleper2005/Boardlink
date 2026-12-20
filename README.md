@@ -3,9 +3,9 @@
 Free, open-source companion app for electronic chessboards. Connect your board over
 Bluetooth and play on chess sites or against the built-in engine, moving real pieces.
 
-Status: 0.4. Chessnut boards are the main target; the protocol is cross-checked against two
-independent write-ups but the author's own board had not arrived when this was released, so
-please report how it goes.
+Status: 1.0. Chessnut boards are the main target. The protocol is cross-checked against three
+independent sources, one of them tested on a Chessnut Go, but the author's own board had not
+arrived at release time, so please report how it goes (Board page → Copy diagnostics).
 
 ![Play screen](docs/screenshots/desktop/1-play.png)
 
@@ -31,7 +31,7 @@ please report how it goes.
 
 | Board | Connection | State |
 | --- | --- | --- |
-| Chessnut Air, Air+, Pro, Go | Bluetooth LE | Matches two independent protocol descriptions; not yet confirmed on hardware |
+| Chessnut Air, Air+, Pro, Go | Bluetooth LE, USB cable (Windows) | Matches three independent sources, one tested on a Go; not yet confirmed on hardware by the author |
 | Chessnut Move | Bluetooth LE | Experimental (position, lights, battery; no piece movement) |
 | Millennium ChessLink (eONE, Exclusive, Supreme Tournament, King Performance) | Bluetooth LE | Experimental |
 | DGT Pegasus | Bluetooth LE | Experimental (no piece recognition) |

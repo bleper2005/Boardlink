@@ -1,0 +1,1 @@
+Games survive the app being closed, engine review of saved games, promotion choice on screen, back button support, diagnostics for bug reports, and many fixes.

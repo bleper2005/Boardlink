@@ -419,11 +419,24 @@ export function SettingsPage() {
         <div class="preview"><Board placement="r1bqk2r/8/8/8/8/8/8/R1BQK2R" coords={false} /></div>
       </div>
       <div class="block">
+        <h3>Playing on the board</h3>
+        <ul class="bullets">
+          <li><b>Your move:</b> just make it. It counts once the piece has rested on its square for a moment.</li>
+          <li><b>Their move:</b> the lit squares show it. Move the piece for them and the lights go out.</li>
+          <li><b>Captures:</b> take the captured piece off, then place yours. Either order works.</li>
+          <li><b>Castling:</b> move the king first, then the rook.</li>
+          <li><b>Promotion:</b> push the pawn to the last rank for a queen. For another piece, put that piece on the square instead of the pawn.</li>
+          <li><b>Take back</b> (engine and over-the-board games): put the pieces back where they were before your last move.</li>
+          <li><b>Lights stay on?</b> They mark squares that differ from the game. Compare the board with the screen.</li>
+        </ul>
+      </div>
+      <div class="block">
         <h3>About</h3>
         <p class="quiet">
-          Boardlink 0.4. Free software under the GPL-3.0 licence. It only relays the moves you make on your board and never
+          Boardlink 1.0. Free software under the GPL-3.0 licence. It only relays the moves you make on your board and never
           helps you during online games.
         </p>
+        <p class="quiet">Source code, help and bug reports: github.com/bleper2005/Boardlink</p>
       </div>
     </div>
   );
