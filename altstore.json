@@ -1,0 +1,46 @@
+{
+  "name": "Boardlink",
+  "identifier": "io.github.bleper2005.boardlink.source",
+  "subtitle": "Play on chess sites with your electronic chessboard",
+  "description": "Open-source companion app for electronic chessboards (Chessnut, Millennium, DGT and more). Connect the board over Bluetooth or USB and play on chess.com, Lichess or against a built-in engine by moving real pieces.",
+  "iconURL": "https://raw.githubusercontent.com/bleper2005/Boardlink/main/app-icon.png",
+  "website": "https://github.com/bleper2005/Boardlink",
+  "tintColor": "#2f6f4f",
+  "apps": [
+    {
+      "name": "Boardlink",
+      "bundleIdentifier": "io.github.bleper2005.boardlink",
+      "developerName": "bleper2005",
+      "subtitle": "Play on chess sites with your electronic chessboard",
+      "localizedDescription": "Open-source companion app for electronic chessboards (Chessnut, Millennium, DGT and more). Connect the board over Bluetooth or USB and play on chess.com, Lichess or against a built-in engine by moving real pieces.",
+      "iconURL": "https://raw.githubusercontent.com/bleper2005/Boardlink/main/app-icon.png",
+      "tintColor": "#2f6f4f",
+      "category": "games",
+      "screenshots": [
+        "https://raw.githubusercontent.com/bleper2005/Boardlink/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1-play.png",
+        "https://raw.githubusercontent.com/bleper2005/Boardlink/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2-game.png",
+        "https://raw.githubusercontent.com/bleper2005/Boardlink/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3-puzzle.png",
+        "https://raw.githubusercontent.com/bleper2005/Boardlink/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4-analysis.png",
+        "https://raw.githubusercontent.com/bleper2005/Boardlink/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5-board.png"
+      ],
+      "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "1.1.0",
+          "date": "2026-12-20",
+          "localizedDescription": "See https://github.com/bleper2005/Boardlink/releases/tag/v1.1.0",
+          "downloadURL": "https://github.com/bleper2005/Boardlink/releases/download/v1.1.0/Boardlink-unsigned.ipa",
+          "size": 5312967,
+          "minOSVersion": "14.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Boardlink uses Bluetooth to talk to your chessboard."
+        }
+      }
+    }
+  ],
+  "news": []
+}

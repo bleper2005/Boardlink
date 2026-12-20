@@ -57,6 +57,16 @@ TypeScript UI). Downloads are on the GitHub Releases page.
 | Android 8+ | `.apk` | |
 | iPhone / iPad | unsigned `.ipa` | Sideloading only (AltStore, SideStore, TrollStore or your own signing) |
 
+Package managers (they all fetch the same files from GitHub Releases):
+
+| Where | How |
+| --- | --- |
+| Windows, Scoop | `scoop bucket add boardlink https://github.com/bleper2005/scoop-bucket` then `scoop install boardlink` |
+| Windows, winget | `winget install bleper2005.Boardlink` (once the submission is accepted) |
+| macOS, Homebrew | `brew install --cask bleper2005/tap/boardlink` |
+| Android, Obtainium | Add app → paste `https://github.com/bleper2005/Boardlink`; updates come from Releases |
+| iOS, AltStore / SideStore | Sources → add `https://raw.githubusercontent.com/bleper2005/Boardlink/main/altstore.json` |
+
 ### Linux
 
 Bluetooth needs BlueZ running, which every desktop distribution has. The `.deb` and `.rpm`

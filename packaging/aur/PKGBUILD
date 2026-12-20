@@ -1,0 +1,20 @@
+# Maintainer: bleper2005 <https://github.com/bleper2005>
+pkgname=boardlink-bin
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="Play on chess sites with your electronic chessboard"
+arch=('x86_64' 'aarch64')
+url="https://github.com/bleper2005/Boardlink"
+license=('GPL-3.0-or-later')
+depends=('webkit2gtk-4.1' 'gtk3' 'systemd-libs')
+optdepends=('bluez: Bluetooth boards')
+provides=('boardlink')
+conflicts=('boardlink')
+source_x86_64=("${url}/releases/download/v${pkgver}/Boardlink_${pkgver}_amd64.deb")
+source_aarch64=("${url}/releases/download/v${pkgver}/Boardlink_${pkgver}_arm64.deb")
+sha256sums_x86_64=('c5b52c32a7e36e16d901e81a433a9b847d01485a0fdbd68ba6d4352e4df08b68')
+sha256sums_aarch64=('1c8f1f70d190db49cb9753f6dce82c5631a5d33ad37f596729c50420ab58c45e')
+
+package() {
+  bsdtar -xf data.tar.* -C "${pkgdir}"
+}

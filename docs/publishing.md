@@ -1,6 +1,7 @@
 # Publishing
 
-Boardlink is distributed through GitHub Releases only. It is not in any app store.
+Boardlink is distributed through GitHub Releases. It is not in any app store, but several
+package managers point at the release files (see "Package managers" below).
 
 Release files are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
@@ -8,6 +9,22 @@ Release files are built by `.github/workflows/release.yml` when a `v*` tag is pu
 Windows installer (`.exe`, `.msi`), Android `.apk`, and an unsigned iOS `.ipa`.
 The IPA is for sideloading only (AltStore, SideStore, TrollStore, or re-signing with your own
 Apple ID). It is not distributed through the App Store.
+
+## Package managers
+After a release is published, run `node tools/channels.mjs <version>`. It reads the file
+names and checksums from the release and writes:
+
+- `altstore.json` (repository root): the AltStore / SideStore source. Commit it; the link
+  people add is its raw URL on `main`.
+- `packaging/scoop/boardlink.json`: copy to `bucket/` in `bleper2005/scoop-bucket`.
+- `packaging/homebrew/boardlink.rb`: copy to `Casks/` in `bleper2005/homebrew-tap`.
+- `packaging/winget/<version>/`: open a pull request on `microsoft/winget-pkgs` under
+  `manifests/b/bleper2005/Boardlink/<version>/` (check first with
+  `winget validate --manifest packaging/winget/<version>`).
+- `packaging/aur/PKGBUILD`: for an Arch User Repository package `boardlink-bin`. Not
+  submitted; it needs an AUR account.
+
+Obtainium needs nothing: it reads GitHub Releases directly.
 
 ## Microsoft Store
 Not planned: registration requires uploading a government ID. Windows users install from
