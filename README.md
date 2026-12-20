@@ -26,13 +26,14 @@ Status: early (0.1). The name is a working title.
 
 | Board | Connection | State |
 | --- | --- | --- |
-| Chessnut Air, Air+, Pro, Go | Bluetooth LE | Implemented from public protocol notes, needs hardware reports |
+| Chessnut Air, Air+, Pro, Go | Bluetooth LE | Matches two independent protocol descriptions; not yet confirmed on hardware |
+| Chessnut Move | Bluetooth LE | Experimental (position, lights, battery; no piece movement) |
 | Millennium ChessLink (eONE, Exclusive, Supreme Tournament, King Performance) | Bluetooth LE | Experimental |
 | DGT Pegasus | Bluetooth LE | Experimental (no piece recognition) |
 | Square Off Pro | Bluetooth LE | Experimental (no piece recognition) |
 | DGT e-Boards | USB / Bluetooth serial (desktop) | Experimental |
 | Certabo | USB serial (desktop) | Experimental |
-| Tabutronic, iChessOne, ChessUp, GoChess, Chessnut Move/Evo | – | Planned, see [ROADMAP.md](ROADMAP.md) |
+| Tabutronic, iChessOne, ChessUp, GoChess, Chessnut Evo | – | Planned, see [ROADMAP.md](ROADMAP.md) |
 
 If you own a board, reports are the most useful contribution: see
 [CONTRIBUTING.md](CONTRIBUTING.md).

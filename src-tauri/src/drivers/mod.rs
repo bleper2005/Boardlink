@@ -21,6 +21,7 @@ pub struct DriverInfo {
 
 pub const DRIVERS: &[DriverInfo] = &[
     DriverInfo { id: "chessnut", name: "Chessnut Air / Air+ / Pro / Go", transport: "ble", experimental: false },
+    DriverInfo { id: "chessnut-move", name: "Chessnut Move", transport: "ble", experimental: true },
     DriverInfo { id: "pegasus", name: "DGT Pegasus", transport: "ble", experimental: true },
     DriverInfo { id: "squareoff", name: "Square Off Pro", transport: "ble", experimental: true },
     DriverInfo { id: "dgt", name: "DGT e-Board (USB / Bluetooth serial)", transport: "serial", experimental: true },
@@ -30,7 +31,9 @@ pub const DRIVERS: &[DriverInfo] = &[
 
 /// Pick a BLE driver from the advertised device name.
 pub fn ble_driver_for_name(name: &str) -> Option<&'static str> {
-    if chessnut::matches_name(name) {
+    if chessnut::matches_move_name(name) {
+        Some("chessnut-move")
+    } else if chessnut::matches_name(name) {
         Some("chessnut")
     } else if millennium::matches_name(name) {
         Some("millennium")
@@ -46,6 +49,7 @@ pub fn ble_driver_for_name(name: &str) -> Option<&'static str> {
 pub fn make(id: &str) -> Option<Box<dyn Driver>> {
     match id {
         "chessnut" => Some(Box::new(chessnut::Chessnut::default())),
+        "chessnut-move" => Some(Box::new(chessnut::Chessnut::moving())),
         "pegasus" => Some(Box::new(pegasus::Pegasus::default())),
         "squareoff" => Some(Box::new(squareoff::SquareOff::default())),
         "dgt" => Some(Box::new(dgt::Dgt::default())),

@@ -98,6 +98,9 @@ impl Manager {
                     Event::Position(p) => {
                         g.position = Some(p);
                         g.snap.placement = Some(p.placement());
+                        if g.snap.info.as_deref().is_some_and(|i| i.starts_with("Connected, but")) {
+                            g.snap.info = None;
+                        }
                     }
                     Event::Battery { percent, charging } => {
                         g.snap.battery = Some(percent);
@@ -138,8 +141,11 @@ impl Manager {
         let Some(addr) = addr else { return };
         for o in outs {
             if let Some(ch) = o.ch {
+                // Boards differ in which kind of write their command characteristic accepts.
                 if let Err(e) = h.send_data_to(&addr, ch, None, &o.data, WriteType::WithResponse).await {
-                    log::warn!("write failed: {e}");
+                    if let Err(e2) = h.send_data_to(&addr, ch, None, &o.data, WriteType::WithoutResponse).await {
+                        log::warn!("write failed: {e}; without response: {e2}");
+                    }
                 }
             }
         }
@@ -200,9 +206,11 @@ impl Manager {
         });
         let res: Result<(), String> = async {
             h.connect(&address, on_dc, false).await.map_err(|e| e.to_string())?;
-            for ch in driver.notify_chars() {
+            // The first characteristic carries the position and must work; the others
+            // (battery, replies) are optional so a firmware without them still connects.
+            for (n, ch) in driver.notify_chars().into_iter().enumerate() {
                 let me = self.clone();
-                h.subscribe_to(&address, ch, None, move |data: Vec<u8>| {
+                let sub = h.subscribe_to(&address, ch, None, move |data: Vec<u8>| {
                     let events = {
                         let mut g = me.inner.lock().unwrap();
                         match g.driver.as_mut() {
@@ -212,8 +220,12 @@ impl Manager {
                     };
                     me.apply(events);
                 })
-                .await
-                .map_err(|e| e.to_string())?;
+                .await;
+                match sub {
+                    Err(e) if n == 0 => return Err(e.to_string()),
+                    Err(e) => log::warn!("optional notification {ch} unavailable: {e}"),
+                    Ok(()) => {}
+                }
             }
             Ok(())
         }
@@ -238,7 +250,39 @@ impl Manager {
         }
         self.send(init).await;
         self.publish();
+        self.watch_first_position();
         Ok(())
+    }
+
+    /// Some boards miss the first commands right after connecting. If no position has
+    /// arrived after a few seconds, start the board again, then tell the user.
+    fn watch_first_position(&self) {
+        let me = self.clone();
+        let address = self.inner.lock().unwrap().address.clone();
+        tauri::async_runtime::spawn(async move {
+            for attempt in 0..3 {
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                let init = {
+                    let mut g = me.inner.lock().unwrap();
+                    if g.address != address || g.snap.status != "connected" || g.snap.placement.is_some() {
+                        return;
+                    }
+                    if attempt == 2 {
+                        g.snap.info = Some(
+                            "Connected, but the board has not reported its pieces. Move a piece, or turn the board off and on and connect again.".into(),
+                        );
+                        vec![]
+                    } else {
+                        g.driver.as_mut().map(|d| d.init()).unwrap_or_default()
+                    }
+                };
+                if init.is_empty() {
+                    me.publish();
+                    return;
+                }
+                me.send(init).await;
+            }
+        });
     }
 
     #[cfg(desktop)]

@@ -30,3 +30,15 @@ Nibble codes: 0 empty, 1 q, 2 k, 3 b, 4 p, 5 n, 6 R, 7 P, 8 r, 9 B, A N, B Q, C 
 ## Open questions
 - Whether the Go differs from the Air in any packet (sources treat them as identical).
 - MTU: the 38-byte report needs an ATT MTU of at least 41.
+
+## Cross-checks
+
+The driver has not been run on hardware yet. It agrees byte for byte with two independent
+descriptions of the protocol:
+
+- [EasyLinkSwiftSDK](https://github.com/NSStudent/EasyLinkSwiftSDK): UUIDs, real-time mode
+  command, piece codes, square order, LED command, battery reply, and the Chessnut Move profile
+  (battery `41 01 0C` → `41 03 0C <charging> <percent>`, lights `43 20` + one nibble per square).
+- The "Chessnut Air BLE protocol emulation" write-up by joojoooo (GitHub gist), whose starting
+  position packet is a unit test in `chessnut.rs`. It also notes that the command characteristic
+  accepts writes with response only, and that position packets repeat about every 200 ms.
