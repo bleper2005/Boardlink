@@ -28,6 +28,5 @@
 - [ ] Game library with PGN export and share
 
 ## Stores
-- [ ] Microsoft Store (MSIX)
 - [ ] Samsung Galaxy Store
 - [ ] GitHub Releases: Windows installer, APK, unsigned IPA

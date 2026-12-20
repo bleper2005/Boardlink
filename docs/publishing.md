@@ -8,6 +8,10 @@ The IPA is for sideloading only (AltStore, SideStore, TrollStore, or re-signing 
 Apple ID). It is not distributed through the App Store.
 
 ## Microsoft Store
+Not planned: registration requires uploading a government ID. Windows users install from
+GitHub Releases. The steps below and `tools/msix.ps1` are kept for anyone who wants to publish
+a build of their own.
+
 The Store accepts an MSIX package and signs it itself, so no code-signing certificate is
 needed. (Submitting the `.exe`/`.msi` instead requires a certificate from a trusted authority.)
 
@@ -27,8 +31,8 @@ needed. (Submitting the `.exe`/`.msi` instead requires a certificate from a trus
    privacy policy URL: `https://github.com/bleper2005/Boardlink/blob/main/PRIVACY.md`.
 
 ## Samsung Galaxy Store
-1. Register at seller.samsungapps.com (free; a commercial seller status is only needed for
-   paid apps).
+1. Register at seller.samsungapps.com (no fee) and request commercial seller status, which
+   Samsung requires before any app, free or paid, can be registered.
 2. Upload the signed release APK. The signing key must stay the same for every update, so
    keep the keystore backed up; CI reads it from repository secrets
    (`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`).
