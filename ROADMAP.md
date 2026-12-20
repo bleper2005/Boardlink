@@ -30,5 +30,4 @@
 ## Stores
 - [ ] Microsoft Store (MSIX)
 - [ ] Samsung Galaxy Store
-- [ ] F-Droid (reproducible build recipe)
 - [ ] GitHub Releases: Windows installer, APK, unsigned IPA

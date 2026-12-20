@@ -36,23 +36,5 @@ needed. (Submitting the `.exe`/`.msi` instead requires a certificate from a trus
 4. Phone screenshots are in `fastlane/metadata/android/en-US/images/phoneScreenshots`.
 
 ## F-Droid
-F-Droid builds every app from source on its own servers and signs the APK itself.
-
-Two routes:
-
-**IzzyOnDroid (start here).** A well-known F-Droid-compatible repository that most F-Droid
-users already have enabled. It takes the signed APK straight from GitHub Releases, so there is
-no build recipe to maintain. Requirements: open source, APK under 30 MB, no trackers; Boardlink
-meets all three. Request inclusion at https://gitlab.com/IzzyOnDroid/repo/-/issues with the
-repository URL.
-
-**The main F-Droid repository.** Harder, because nothing prebuilt may be shipped:
-1. The repository must be public with tagged releases; metadata lives in
-   `fastlane/metadata/android/`.
-2. A merge request against gitlab.com/fdroid/fdroiddata adds
-   `metadata/io.github.bleper2005.boardlink.yml` with a build recipe (Rust + Node + Tauri
-   Android build).
-3. The bundled Stockfish is a prebuilt WebAssembly file. F-Droid will want it compiled from
-   source inside the recipe (Emscripten), or fetched as a source build step. That is the main
-   piece of work for this route.
-4. Connecting to chess.com is a "non-free network service" anti-feature that F-Droid labels.
+Not planned. Android users who avoid app stores can install the signed APK from GitHub
+Releases.
