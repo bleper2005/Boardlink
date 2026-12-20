@@ -27,6 +27,3 @@
 - [ ] Analysis / position setup from the board, opening trainer, puzzles on the board
 - [ ] Game library with PGN export and share
 
-## Stores
-- [ ] Samsung Galaxy Store
-- [ ] GitHub Releases: Windows installer, APK, unsigned IPA

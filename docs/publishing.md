@@ -1,5 +1,7 @@
 # Publishing
 
+Boardlink is distributed through GitHub Releases only. It is not in any app store.
+
 Release files are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
 ## GitHub Releases
@@ -31,6 +33,8 @@ needed. (Submitting the `.exe`/`.msi` instead requires a certificate from a trus
    privacy policy URL: `https://github.com/bleper2005/Boardlink/blob/main/PRIVACY.md`.
 
 ## Samsung Galaxy Store
+Not planned. The steps are kept for anyone who wants to publish a build of their own.
+
 1. Register at seller.samsungapps.com (no fee) and request commercial seller status, which
    Samsung requires before any app, free or paid, can be registered.
 2. Upload the signed release APK. The signing key must stay the same for every update, so

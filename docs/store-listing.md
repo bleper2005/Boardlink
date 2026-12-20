@@ -1,6 +1,7 @@
 # Store listing text
 
-Shared by all three stores. Long description: `fastlane/metadata/android/en-US/full_description.txt`.
+No store submission is planned; this text is kept for the GitHub page and for anyone publishing
+their own build. Long description: `fastlane/metadata/android/en-US/full_description.txt`.
 
 | Field | Text |
 | --- | --- |
