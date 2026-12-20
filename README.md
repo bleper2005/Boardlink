@@ -32,7 +32,7 @@ Status: early (0.1). The name is a working title.
 | Square Off Pro | Bluetooth LE | Experimental (no piece recognition) |
 | DGT e-Boards | USB / Bluetooth serial (desktop) | Experimental |
 | Certabo | USB serial (desktop) | Experimental |
-| DGT Pegasus, Square Off, Tabutronic, iChessOne, ChessUp, Chessnut Move/Evo | – | Planned, see [ROADMAP.md](ROADMAP.md) |
+| Tabutronic, iChessOne, ChessUp, GoChess, Chessnut Move/Evo | – | Planned, see [ROADMAP.md](ROADMAP.md) |
 
 If you own a board, reports are the most useful contribution: see
 [CONTRIBUTING.md](CONTRIBUTING.md).

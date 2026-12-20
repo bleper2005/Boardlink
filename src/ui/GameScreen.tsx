@@ -40,12 +40,14 @@ function Player({ s, color }: { s: Session; color: Color }) {
 }
 
 function Moves({ s }: { s: Session }) {
-  const h = s.chess.history();
+  const verbose = s.chess.history({ verbose: true });
+  // A game that starts with Black to move leaves White's first cell empty.
+  const h = verbose[0]?.color === "b" ? ["…", ...verbose.map((m) => m.san)] : verbose.map((m) => m.san);
   const ref = useRef<HTMLOListElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [h.length]);
-  if (!h.length) return <p class="quiet moves-empty">Moves will appear here.</p>;
+  if (!verbose.length) return <p class="quiet moves-empty">Moves will appear here.</p>;
   const rows = [];
   for (let i = 0; i < h.length; i += 2) {
     rows.push(

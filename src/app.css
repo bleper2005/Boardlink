@@ -69,6 +69,7 @@ details > * + * { margin-top: 8px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 select, input:not([type="checkbox"]) { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 input:not([type="checkbox"]) { flex: 1; min-width: 0; }
+textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; color: inherit; resize: vertical; }
 input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .inline { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }

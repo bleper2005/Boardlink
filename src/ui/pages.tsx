@@ -4,8 +4,9 @@ import { useEffect, useState } from "preact/hooks";
 import * as api from "../api";
 import { placementOf } from "../sync";
 import { clickVirtual, connect, connectSerial, connected, disconnect, link, loadDrivers, scan, testLights, virtualRemove } from "../core/link";
-import { copy, deleteGame, library, refresh, saveSettings, settings, type SavedGame } from "../core/store";
+import { copy, deleteGame, exportText, importPgn, library, refresh, saveSettings, settings, toast, type SavedGame } from "../core/store";
 import { analysis, analysisPlacement } from "../modes/analysis";
+import { startComputerGame } from "../modes/local";
 import { puzzleStats, startPuzzle } from "../modes/puzzle";
 import { Board } from "./Board";
 import { Field, PageHead, Seg, Toggle } from "./shared";
@@ -60,6 +61,7 @@ export function AnalysisPage() {
           )}
           <div class="actions">
             <button class="btn" disabled={!analysis.fen} onClick={() => copy(analysis.fen, "FEN copied")}>Copy FEN</button>
+            <button class="btn" disabled={!analysis.fen || analysis.depth === 0} onClick={() => startComputerGame(analysis.fen)}>Play from here</button>
             {virtual && link.vSelected && <button class="btn" onClick={virtualRemove}>Remove {link.vSelected}</button>}
           </div>
           {!connected() && <p class="quiet">Connect a board to analyse your own positions.</p>}
@@ -125,6 +127,44 @@ function Replay({ g, onClose }: { g: SavedGame; onClose: () => void }) {
   );
 }
 
+function GameTools() {
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
+  const add = async (pgn: string) => {
+    const n = await importPgn(pgn);
+    toast(n ? `Added ${n} game${n === 1 ? "" : "s"}` : "No games found in that text");
+    if (n) {
+      setText("");
+      setPasting(false);
+    }
+  };
+  return (
+    <div class="block">
+      <div class="actions">
+        <button class="btn" disabled={!library.games.length} onClick={() => exportText("boardlink-games.pgn", library.games.map((g) => g.pgn).join("\n\n") + "\n")}>
+          Export all as PGN
+        </button>
+        <label class="btn">
+          Import PGN file
+          <input type="file" accept=".pgn,text/plain" hidden onChange={async (e) => {
+            const input = e.target as HTMLInputElement;
+            const file = input.files?.[0];
+            if (file) await add(await file.text());
+            input.value = "";
+          }} />
+        </label>
+        <button class="btn" onClick={() => setPasting(!pasting)}>Paste PGN</button>
+      </div>
+      {pasting && (
+        <>
+          <textarea rows={6} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} placeholder="1. e4 e5 2. Nf3 …" spellcheck={false} />
+          <button class="btn primary" disabled={!text.trim()} onClick={() => add(text)}>Add</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function GamesPage() {
   const [open, setOpen] = useState<number | null>(null);
   const g = library.games.find((x) => x.id === open);
@@ -156,6 +196,7 @@ export function GamesPage() {
           ))}
         </ul>
       )}
+      <GameTools />
     </div>
   );
 }
@@ -312,7 +353,7 @@ export function SettingsPage() {
       <div class="block">
         <h3>About</h3>
         <p class="quiet">
-          Boardlink 0.2. Free software under the GPL-3.0 licence. It only relays the moves you make on your board and never
+          Boardlink 0.3. Free software under the GPL-3.0 licence. It only relays the moves you make on your board and never
           helps you during online games.
         </p>
       </div>

@@ -39,7 +39,7 @@ function Lichess() {
         </div>
         <details>
           <summary>Use an API token instead</summary>
-          <p class="quiet">Create a token with the “board:play” permission on lichess.org under Preferences → API access tokens.</p>
+          <p class="quiet">Create a token with the “board:play” and both challenge permissions on lichess.org under Preferences → API access tokens.</p>
           <div class="row">
             <input value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value)} placeholder="lip_…" autocomplete="off" />
             <button class="btn" onClick={() => useToken(token)}>Use token</button>
@@ -186,7 +186,7 @@ export function PlayPage() {
             <Seg value={settings.color} options={[["w", "White"], ["b", "Black"], ["r", "Random"]]} onChange={(v) => { settings.color = v; saveSettings(); }} />
           </Field>
           <ClockField />
-          <button class="btn primary big" onClick={startComputerGame}>Start game</button>
+          <button class="btn primary big" onClick={() => startComputerGame()}>Start game</button>
         </div>
       </section>
 

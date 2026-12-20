@@ -38,11 +38,12 @@ function runClock(s: Session): { punch(): void; stop(): void } {
   };
 }
 
-export function startComputerGame(): void {
-  const color: Color = settings.color === "r" ? (Math.random() < 0.5 ? "w" : "b") : settings.color;
+/** Starts a game against the chosen engine. With `fen`, play continues from that position and you take the side to move. */
+export function startComputerGame(fen?: string): void {
+  const color: Color = fen ? (fen.split(" ")[1] as Color) : settings.color === "r" ? (Math.random() < 0.5 ? "w" : "b") : settings.color;
   const info = ENGINES.find((e) => e.id === settings.engine) ?? ENGINES[0];
   const level = info.levels[Math.min(settings.level, info.levels.length - 1)];
-  const chess = new Chess();
+  const chess = fen ? new Chess(fen) : new Chess();
   const engine = new Engine(info);
   const label = `${info.name} · ${level.name}`;
 

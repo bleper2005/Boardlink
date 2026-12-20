@@ -67,6 +67,50 @@ export function addGame(g: SavedGame): void {
   localStorage.setItem("games", JSON.stringify(library.games));
 }
 
+/** Adds every game found in PGN text. Returns how many were added. */
+export async function importPgn(text: string): Promise<number> {
+  const { Chess } = await import("chess.js");
+  const parts = text.replace(/\r/g, "").split(/\n\s*\n(?=\[)/).map((p) => p.trim()).filter(Boolean);
+  const added: SavedGame[] = [];
+  for (const part of parts) {
+    const c = new Chess();
+    try {
+      c.loadPgn(part);
+    } catch {
+      continue;
+    }
+    if (!c.history().length) continue;
+    const h = c.header() as Record<string, string | null>;
+    const tag = (k: string, fallback: string) => (h[k] && h[k] !== "?" ? String(h[k]) : fallback);
+    added.push({
+      id: Date.now() + added.length,
+      date: tag("Date", "").includes("?") || !tag("Date", "") ? "Imported" : tag("Date", "").replace(/\./g, "-"),
+      title: tag("Event", "Imported game"),
+      white: tag("White", "White"),
+      black: tag("Black", "Black"),
+      result: tag("Result", "*"),
+      moves: Math.ceil(c.history().length / 2),
+      pgn: part,
+    });
+  }
+  if (added.length) {
+    library.games = [...added.reverse(), ...library.games].slice(0, 200);
+    localStorage.setItem("games", JSON.stringify(library.games));
+  }
+  refresh();
+  return added.length;
+}
+
+/** Saves text as a file where the platform allows it, otherwise copies it. */
+export async function exportText(name: string, text: string): Promise<void> {
+  if (/Android|iPhone|iPad/.test(navigator.userAgent)) return copy(text, "Copied. Paste it into a file or another app.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/x-chess-pgn" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
 export function deleteGame(id: number): void {
   library.games = library.games.filter((g) => g.id !== id);
   localStorage.setItem("games", JSON.stringify(library.games));
