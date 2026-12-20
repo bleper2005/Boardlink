@@ -107,6 +107,10 @@ jobs:
               project = yaml.safe_load(f)
           for target in project.get("targets", {}).values():
               target.pop("preBuildScripts", None)
+              # xcodegen rewrites Info.plist from here, so the Bluetooth text must be here too
+              target.setdefault("info", {}).setdefault("properties", {})[
+                  "NSBluetoothAlwaysUsageDescription"
+              ] = "Boardlink uses Bluetooth to talk to your chessboard."
           with open("project.yml", "w") as f:
               yaml.safe_dump(project, f, sort_keys=False)
           PY
@@ -115,6 +119,10 @@ jobs:
             -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive \
             -archivePath build/boardlink.xcarchive
+      - name: Check the Bluetooth text made it into the app
+        run: |
+          app=$(find src-tauri/gen/apple/build/boardlink.xcarchive/Products/Applications -maxdepth 1 -name '*.app')
+          /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Info.plist"
       - name: Package IPA
         run: |
           cd src-tauri/gen/apple/build
