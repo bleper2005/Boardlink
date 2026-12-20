@@ -121,18 +121,20 @@ pub fn run() {
             #[cfg(target_os = "android")]
             tauri_plugin_blec::Handler::set_android_mtu_request(185);
             app.manage(Manager::new(app.handle().clone()));
+            let home: tauri::Url = match (tauri::is_dev(), app.config().build.dev_url.clone()) {
+                (true, Some(dev)) => dev,
+                _ if cfg!(any(windows, target_os = "android")) => "http://tauri.localhost/".parse().unwrap(),
+                _ => "tauri://localhost/".parse().unwrap(),
+            };
+            // The bridge needs the way home on pages that may not call into the app.
+            let bridge = format!("window.__BOARDLINK_HOME__={:?};{SITE_BRIDGE}", home.as_str());
             let mut b = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .initialization_script(SITE_BRIDGE);
+                .initialization_script(bridge);
             #[cfg(desktop)]
             {
                 b = b.title("Boardlink").inner_size(1100.0, 760.0).min_inner_size(360.0, 560.0);
             }
             b.build()?;
-            let home = match (tauri::is_dev(), app.config().build.dev_url.clone()) {
-                (true, Some(dev)) => dev,
-                _ if cfg!(any(windows, target_os = "android")) => "http://tauri.localhost/".parse().unwrap(),
-                _ => "tauri://localhost/".parse().unwrap(),
-            };
             app.manage(Home(home));
             Ok(())
         })

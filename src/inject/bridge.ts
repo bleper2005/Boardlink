@@ -53,9 +53,30 @@ function adapterFor(host: string): SiteAdapter | null {
 
 (function main() {
   const internals = (window as any).__TAURI_INTERNALS__;
-  if (window.top !== window || !internals?.invoke) return;
+  if (window.top !== window) return;
   const adapter = adapterFor(location.hostname);
-  if (!adapter) return;
+  if (!adapter) {
+    // Any other page reached from a chess site (a sign-in provider, a link that led away):
+    // it gets no access to the board, only a button that leads back to the app.
+    const home = String((window as any).__BOARDLINK_HOME__ ?? "");
+    const isApp = !/^https?:$/.test(location.protocol) || /(^|\.)localhost$/.test(location.hostname);
+    if (!home || isApp) return;
+    const add = () => {
+      if (!document.body || document.getElementById("boardlink-home")) return;
+      const b = document.createElement("button");
+      b.id = "boardlink-home";
+      b.textContent = "Back to Boardlink";
+      b.style.cssText =
+        "position:fixed;left:10px;bottom:10px;z-index:2147483647;background:#2f6b46;color:#fff;border:0;" +
+        "border-radius:999px;padding:8px 14px;font:13px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.4)";
+      b.onclick = () => (location.href = home);
+      document.body.appendChild(b);
+    };
+    add();
+    document.addEventListener("DOMContentLoaded", add);
+    return;
+  }
+  if (!internals?.invoke) return;
   const invoke = (cmd: string, args?: unknown) => internals.invoke(cmd, args) as Promise<any>;
 
   let pill: HTMLElement | null = null;

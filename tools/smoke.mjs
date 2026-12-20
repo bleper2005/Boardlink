@@ -110,6 +110,22 @@ try {
     check("site board found", typeof fen === "string", fen);
     check("bridge relayed e2-e4 from the board to the site", String(fen).includes("4P3"), fen);
 
+    // A page outside the supported sites: no access to the board, but a way back.
+    await J(`location.href = "https://example.com/"; return 1`);
+    await sleep(5000);
+    const away = await attach();
+    check("left the chess site", away.includes("example.com"), away);
+    const noAccess = await J(`try { return await window.__TAURI_INTERNALS__.invoke("board_state") } catch (e) { return { error: String(e) } }`);
+    check("other sites cannot read the board", !!noAccess?.error, noAccess);
+    const homeBtn = await J(`const b = document.getElementById("boardlink-home"); if (b) b.click(); return !!b`);
+    check("other sites show a way back", homeBtn === true, homeBtn);
+    await sleep(2500);
+    const viaButton = await attach();
+    check("the button returns to the app", /tauri\.localhost/.test(viaButton), viaButton);
+
+    await J(`window.__TAURI__.core.invoke("open_site", { site: "chesscom-computer" }); return 1`);
+    await sleep(7000);
+    await attach();
     await J(`window.__TAURI_INTERNALS__.invoke("go_home"); return 1`);
     await sleep(2500);
     const back = await attach();
